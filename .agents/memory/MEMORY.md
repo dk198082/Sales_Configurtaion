@@ -1,0 +1,6 @@
+- [Component test rendering](component-test-rendering.md) — use Vite's JSX transform and account for SSR hook snapshots between sequential mutations.
+- [Commercial workbook imports](commercial-workbook-imports.md) — prefixed CRM XML breaks ExcelJS; find data by headers, not the first worksheet.
+- [Quote location maintenance](quote-location-maintenance.md) — prompted configurator additions must include their Product Database location records in the same work.
+- [Quote draft numbering](quote-order-details.md) — independent browser-local drafts need random identifiers, not local sequential counters.
+- [Working as roles](working-as-roles.md) — two behind-the-scenes roles (Sales vs Admin) via Working as (Bobby Tait default), no login until Entra ID.
+- [Consistent field control types](consistent-field-controls.md) — keep editable fields (dropdown vs text) consistent across Order Details, Proposal Detail, and dialogs.

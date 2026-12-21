@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Standalone Quote Configurator"
+description = "Internal sales tool for Tinius Olsen. A Product Database of every part from the 2027 price lists (United States, South America, Europe/Asia, China), with prices per price list and per configuration. A Quote Configurator tab will be defined next."
+version = "1.0.0"
+id = "artifacts/quote-configurator"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22125
+
+[services.development]
+run = "pnpm --filter @workspace/quote-configurator run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/quote-configurator", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/quote-configurator/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22125"
+BASE_PATH = "/"

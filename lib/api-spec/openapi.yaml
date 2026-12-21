@@ -1,0 +1,858 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: part-placements
+    description: Quote Configurator locations for Product Database items
+  - name: health
+    description: Health operations
+  - name: parts
+    description: Product database (parts, configurations, price lists)
+  - name: templates
+    description: Quote templates and the placeholder user directory
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /quote/classifications:
+    get:
+      operationId: getQuoteClassifications
+      tags: [parts]
+      summary: Sales Classification 1 options that contain at least one Machine part
+      description: Includes only nonempty Sales Classification 1 values for parts whose Sales Classification 2 is exactly Machine, independent of price availability.
+      responses:
+        "200":
+          description: Eligible classifications and counts of qualifying Machine parts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CountByLabel"
+  /parts:
+    get:
+      operationId: listParts
+      tags: [parts]
+      summary: Search and page through parts
+      parameters:
+        - name: columnFilters
+          in: query
+          required: false
+          description: JSON object mapping grid column keys to case-insensitive text filters. Prefix text with = for an exact case-sensitive dropdown match. Price columns accept amounts, currency codes, no price, per config, or numeric comparisons such as >=1000.
+          schema: { type: string, maxLength: 10000 }
+        - name: search
+          in: query
+          required: false
+          description: Matches item number, description, configuration code or configuration name
+          schema: { type: string }
+        - name: category
+          in: query
+          required: false
+          description: Filter by Item Category
+          schema: { type: string }
+        - name: classification
+          in: query
+          required: false
+          description: Filter by Sales Classification 1
+          schema: { type: string }
+        - name: toolingGroup
+          in: query
+          required: false
+          description: Restrict parts to a supported Tooling/Accessories selection group
+          schema: { type: string, enum: [chambers-furnaces, extensometers, metals-impact, misc, plastics-impact, l-series, sl-series, st-series, tooling-only-sc2] }
+        - name: toolingSc2
+          in: query
+          required: false
+          description: SC2 sub-class within a model-based or Tooling/Accessories Only tooling group
+          schema: { type: string }
+        - name: plasticToolingOption
+          in: query
+          required: false
+          description: Plastic Impact tooling option from the supplied SC2 assignments
+          schema: { type: string, enum: [tup, weight, anvils, tool, accessory, cutter] }
+        - name: toolingPage
+          in: query
+          required: false
+          description: Extensometer Page assignment from the supplied selection workbook
+          schema: { type: string, enum: [misc-accs, vector, clip-on, laser, long-travel, other-extensometers] }
+        - name: computerSystemStage
+          in: query
+          required: false
+          description: Limit CPTRHardw to the five computer systems or to their accessories, before pagination
+          schema: { type: string, enum: [systems, accessories] }
+        - name: hasConfigurations
+          in: query
+          required: false
+          schema: { type: boolean }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: A page of parts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartPage"
+  /parts/{itemNumber}:
+    get:
+      operationId: getPart
+      tags: [parts]
+      summary: Full part record with all configurations and prices
+      parameters:
+        - name: itemNumber
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Part record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartDetail"
+        "404":
+          description: Not found
+  /catalog/summary:
+    get:
+      operationId: getCatalogSummary
+      tags: [parts]
+      summary: Totals and breakdowns for the product database
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogSummary"
+  /catalog/filters:
+    get:
+      operationId: getCatalogFilters
+      tags: [parts]
+      summary: Distinct values usable as filters
+      responses:
+        "200":
+          description: Filter options
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogFilters"
+  /users:
+    get:
+      operationId: listUsers
+      tags: [templates]
+      summary: Placeholder user directory for the Working as selector
+      responses:
+        "200":
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AppUser" }
+  /templates:
+    get:
+      operationId: listTemplates
+      tags: [templates]
+      summary: Templates visible to a user (System, owned and shared). Without userId only System templates are returned.
+      parameters:
+        - name: userId
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+        - name: priceListId
+          in: query
+          required: false
+          description: Filter System templates by this Price List. User and shared templates are unaffected. Omit for template management.
+          schema: { $ref: "#/components/schemas/TemplatePriceList" }
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TemplateSummary" }
+    post:
+      operationId: createTemplate
+      tags: [templates]
+      summary: Create a System or User template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TemplateCreateInput" }
+      responses:
+        "201":
+          description: Created template
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TemplateDetail" }
+        "400":
+          description: Invalid template
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /templates/{templateId}:
+    get:
+      operationId: getTemplate
+      tags: [templates]
+      summary: Template with its lines
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Template
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TemplateDetail" }
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+    patch:
+      operationId: updateTemplate
+      tags: [templates]
+      summary: Rename a template or replace its lines
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TemplateUpdateInput" }
+      responses:
+        "200":
+          description: Updated template
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TemplateDetail" }
+        "400":
+          description: Invalid change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "403":
+          description: Not allowed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+    delete:
+      operationId: deleteTemplate
+      tags: [templates]
+      summary: Delete a template
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TemplateDeleteInput" }
+      responses:
+        "204":
+          description: Deleted
+        "403":
+          description: Not allowed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /templates/{templateId}/shares:
+    put:
+      operationId: setTemplateShares
+      tags: [templates]
+      summary: Replace the users a User template is shared with
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TemplateSharesInput" }
+      responses:
+        "200":
+          description: Updated template
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TemplateDetail" }
+        "400":
+          description: Invalid sharing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "403":
+          description: Not allowed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /software-packages:
+    get:
+      operationId: listSoftwarePackages
+      tags: [software-packages]
+      summary: Software packages with current catalog line details
+      parameters:
+        - in: query
+          name: sc1
+          schema: { type: string }
+      responses:
+        "200":
+          description: Packages
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SoftwarePackage" }
+    post:
+      operationId: createSoftwarePackage
+      tags: [software-packages]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SoftwarePackageInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SoftwarePackage" }
+        "400":
+          description: Invalid package or catalog lines
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /software-packages/{packageId}:
+    get:
+      operationId: getSoftwarePackage
+      tags: [software-packages]
+      parameters:
+        - in: path
+          name: packageId
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Package
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SoftwarePackage" }
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+    put:
+      operationId: updateSoftwarePackage
+      tags: [software-packages]
+      parameters:
+        - in: path
+          name: packageId
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SoftwarePackageInput" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SoftwarePackage" }
+        "400":
+          description: Invalid package or catalog lines
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+    delete:
+      operationId: deleteSoftwarePackage
+      tags: [software-packages]
+      parameters:
+        - in: path
+          name: packageId
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "204":
+          description: Removed
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /parts/{itemNumber}/placements:
+    get:
+      operationId: listPartPlacements
+      tags: [part-placements]
+      summary: Quote Configurator locations where this item is listed
+      parameters:
+        - { in: path, name: itemNumber, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Placements
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PartPlacement" }
+    post:
+      operationId: createPartPlacement
+      tags: [part-placements]
+      parameters:
+        - { in: path, name: itemNumber, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PartPlacementInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PartPlacement" }
+        "400":
+          description: Invalid location
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "404":
+          description: Part not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409":
+          description: Duplicate location
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /parts/{itemNumber}/placements/{placementId}:
+    put:
+      operationId: updatePartPlacement
+      tags: [part-placements]
+      parameters:
+        - { in: path, name: itemNumber, required: true, schema: { type: string } }
+        - { in: path, name: placementId, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PartPlacementInput" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PartPlacement" }
+        "400":
+          description: Invalid location
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409":
+          description: Duplicate location
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+    delete:
+      operationId: deletePartPlacement
+      tags: [part-placements]
+      parameters:
+        - { in: path, name: itemNumber, required: true, schema: { type: string } }
+        - { in: path, name: placementId, required: true, schema: { type: integer } }
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+components:
+  schemas:
+    SoftwarePackageLineInput:
+      type: object
+      required: [itemNumber, configurationCode, quantity]
+      properties:
+        itemNumber: { type: string, minLength: 1, maxLength: 100 }
+        configurationCode: { type: ["string", "null"], minLength: 1, maxLength: 160 }
+        quantity: { type: integer, minimum: 1, maximum: 1000000 }
+        discountPercent: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01, default: 0 }
+    SoftwarePackageInput:
+      type: object
+      required: [name, sc1, lines]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        sc1: { type: string, minLength: 1, maxLength: 120 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SoftwarePackageLineInput" }
+    SoftwarePackageLine:
+      allOf:
+        - $ref: "#/components/schemas/SoftwarePackageLineInput"
+        - type: object
+          required: [id, description, configurationName, prices, horizonLibrary, available, validationError, discountPercent]
+          properties:
+            discountPercent: { type: number, minimum: 0, maximum: 100 }
+            id: { type: integer }
+            description: { type: string }
+            configurationName: { type: ["string", "null"] }
+            prices:
+              oneOf:
+                - $ref: "#/components/schemas/PriceSet"
+                - type: "null"
+            horizonLibrary: { type: boolean }
+            available: { type: boolean }
+            validationError: { type: ["string", "null"] }
+    SoftwarePackage:
+      type: object
+      required: [id, name, sc1, lines, updatedAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        sc1: { type: string }
+        updatedAt: { type: string, format: date-time }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/SoftwarePackageLine" }
+    PartPlacementInput:
+      type: object
+      required: [quotePath, step, systemType, modelType]
+      properties:
+        quotePath: { type: string, enum: [new-system, tooling-only, software-only] }
+        step: { type: string, enum: [machine, notcher, tooling, software-license, software-libraries, software-afms, computer-system, tooling-chambers-machines, tooling-chambers-accessories, tooling-extensometers-misc-accs, tooling-extensometers-vector, tooling-extensometers-clip-on, tooling-extensometers-laser, tooling-extensometers-long-travel, tooling-extensometers-other-extensometers, tooling-hdt-weight, tooling-hdt-accessory, tooling-horizontal, metals-impact-base, tooling-metals-impact, tooling-mfi-tooling-accessory-tool, tooling-mfi-tooling-accessory-weight, tooling-mfi-tooling-accessory-accessory, tooling-mfi-consumables-orifice, tooling-mfi-consumables-tool, tooling-mfi-consumables-pistonfoot, tooling-mfi-consumables-misc, tooling-mfi-consumables-accessory, tooling-misc, tooling-plastic-tup, tooling-plastic-weight, tooling-plastic-anvils, tooling-plastic-tool, tooling-plastic-accessory, tooling-plastic-cutter, tooling-torsion, tooling-l-series, tooling-sl-series, tooling-st-series, tooling-only-sc2] }
+        systemType: { type: ["string", "null"], maxLength: 120 }
+        modelType: { type: ["string", "null"], maxLength: 120 }
+    PartPlacement:
+      allOf:
+        - $ref: "#/components/schemas/PartPlacementInput"
+        - type: object
+          required: [id, itemNumber, updatedAt]
+          properties:
+            id: { type: integer }
+            itemNumber: { type: string }
+            updatedAt: { type: string, format: date-time }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    AppUser:
+      type: object
+      required: [id, name, email]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: ["string", "null"] }
+    TemplateScope:
+      type: string
+      enum: [system, user]
+    TemplatePriceList:
+      type: string
+      enum: [us, sa, eu-asia, cn]
+    TemplateLineInput:
+      type: object
+      description: One template line. Templates never store currency, prices, discounts or Optional flags.
+      required: [itemNumber, configurationCode, quantity, systemNumber]
+      properties:
+        itemNumber: { type: string, minLength: 1, maxLength: 200 }
+        configurationCode: { type: ["string", "null"], maxLength: 200 }
+        quantity: { type: integer, minimum: 1, maximum: 1000000 }
+        systemNumber: { type: ["integer", "null"], minimum: 1, maximum: 100000 }
+        source:
+          description: Quote-flow navigation context for Go to selection (quote type and classifications only).
+          type: ["object", "null"]
+          additionalProperties: true
+    TemplateLine:
+      allOf:
+        - $ref: "#/components/schemas/TemplateLineInput"
+        - type: object
+          required: [description, configurationName]
+          properties:
+            description: { type: ["string", "null"], description: "Catalog description; null for non-catalog items" }
+            configurationName: { type: ["string", "null"] }
+    TemplateSummary:
+      type: object
+      required: [id, name, scope, priceListIds, ownerUserId, ownerName, sharedWithUserIds, lineCount, systemCount, updatedAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        scope: { $ref: "#/components/schemas/TemplateScope" }
+        priceListIds:
+          description: Price Lists associated with a System template; empty for User templates. Availability only, not saved prices.
+          type: array
+          items: { $ref: "#/components/schemas/TemplatePriceList" }
+        ownerUserId: { type: ["integer", "null"] }
+        ownerName: { type: ["string", "null"] }
+        sharedWithUserIds:
+          type: array
+          items: { type: integer }
+        lineCount: { type: integer }
+        systemCount: { type: integer }
+        updatedAt: { type: string, format: date-time }
+    TemplateDetail:
+      allOf:
+        - $ref: "#/components/schemas/TemplateSummary"
+        - type: object
+          required: [lines]
+          properties:
+            lines:
+              type: array
+              items: { $ref: "#/components/schemas/TemplateLine" }
+    TemplateCreateInput:
+      type: object
+      required: [name, scope, lines]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        scope: { $ref: "#/components/schemas/TemplateScope" }
+        ownerUserId: { type: ["integer", "null"], minimum: 1, description: "Required for User templates" }
+        priceListIds:
+          description: Select one or more Price Lists for System templates. Omitted legacy requests retain all four; not used for User templates.
+          type: array
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/TemplatePriceList" }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: { $ref: "#/components/schemas/TemplateLineInput" }
+    TemplateUpdateInput:
+      type: object
+      properties:
+        actingUserId: { type: ["integer", "null"], minimum: 1, description: "Required to change a User template; must be its owner" }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        priceListIds:
+          description: Replace a System template's Price List associations. Omit to preserve them; not valid for User templates.
+          type: array
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/TemplatePriceList" }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: { $ref: "#/components/schemas/TemplateLineInput" }
+    TemplateDeleteInput:
+      type: object
+      properties:
+        actingUserId: { type: ["integer", "null"], minimum: 1, description: "Required to delete a User template; must be its owner" }
+    TemplateSharesInput:
+      type: object
+      required: [actingUserId, userIds]
+      properties:
+        actingUserId: { type: integer, minimum: 1 }
+        userIds:
+          type: array
+          maxItems: 1000
+          items: { type: integer, minimum: 1 }
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    PriceSet:
+      type: object
+      description: >
+        2027 prices for one part (or one configuration of a part) across the four price lists.
+        United States and South America are USD, China is CNY, Europe/Asia is USD or GBP per row.
+        A null price means the price list has no price for it.
+      required: [unitedStates, southAmerica, europeAsia, europeAsiaCurrency, china]
+      properties:
+        unitedStates: { type: ["number", "null"], description: "USD" }
+        southAmerica: { type: ["number", "null"], description: "USD" }
+        europeAsia: { type: ["number", "null"] }
+        europeAsiaCurrency: { type: ["string", "null"], description: "USD or GBP" }
+        china: { type: ["number", "null"], description: "CNY" }
+    Configuration:
+      type: object
+      required: [code, name, prices]
+      properties:
+        code: { type: string, description: "Configuration code, e.g. 000434" }
+        name: { type: ["string", "null"] }
+        prices: { $ref: "#/components/schemas/PriceSet" }
+    PartSummary:
+      type: object
+      required:
+        - itemNumber
+        - description
+        - salesUnit
+        - salesClassification1
+        - salesClassification2
+        - salesClassification3
+        - itemCommGroup
+        - itemCategory
+        - testStandard
+        - salesNotes
+        - configurationCount
+        - basePrices
+        - gridPrices
+        - varyingPriceRegions
+      properties:
+        itemNumber: { type: string }
+        description: { type: string }
+        salesUnit: { type: ["string", "null"] }
+        salesClassification1: { type: ["string", "null"] }
+        salesClassification2: { type: ["string", "null"] }
+        salesClassification3: { type: ["string", "null"] }
+        itemCommGroup: { type: ["string", "null"] }
+        itemCategory: { type: ["string", "null"] }
+        testStandard: { type: ["string", "null"] }
+        salesNotes: { type: ["string", "null"] }
+        configurationCount:
+          type: integer
+          description: Number of configurations. 0 means the part is priced directly via basePrices.
+        locationCount:
+          type: integer
+          description: Number of Quote Configurator Location records for this part.
+        basePrices:
+          description: Prices for parts without configurations; null when the part is priced per configuration.
+          oneOf:
+            - $ref: "#/components/schemas/PriceSet"
+            - type: "null"
+        gridPrices:
+          description: Representative prices for grid display; use only for regions absent from varyingPriceRegions. Null amounts mean no price.
+          oneOf:
+            - $ref: "#/components/schemas/PriceSet"
+            - type: "null"
+        varyingPriceRegions:
+          type: array
+          description: Regions whose configuration prices or currencies differ, including a mix of missing and available prices.
+          items:
+            type: string
+            enum: [unitedStates, southAmerica, europeAsia, china]
+    PartDetail:
+      allOf:
+        - $ref: "#/components/schemas/PartSummary"
+        - type: object
+          required: [configurations, commercialText]
+          properties:
+            commercialText:
+              type: ["string", "null"]
+              description: Full commercial text imported for this catalog item, preserving paragraphs.
+            configurations:
+              type: array
+              items: { $ref: "#/components/schemas/Configuration" }
+    PartPage:
+      type: object
+      required: [items, total, page, pageSize]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PartSummary" }
+        total: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    CountByLabel:
+      type: object
+      required: [label, count]
+      properties:
+        label: { type: string }
+        count: { type: integer }
+    CatalogSummary:
+      type: object
+      required:
+        - totalParts
+        - totalConfigurations
+        - partsWithConfigurations
+        - totalPriceRows
+        - missingChinaPrices
+        - europeAsiaCurrencies
+        - byCategory
+        - byClassification
+      properties:
+        totalParts: { type: integer }
+        totalConfigurations: { type: integer }
+        partsWithConfigurations: { type: integer }
+        totalPriceRows: { type: integer, description: "Parts without configurations plus all configurations" }
+        missingChinaPrices: { type: integer, description: "Price rows with no China price" }
+        europeAsiaCurrencies:
+          type: array
+          items: { $ref: "#/components/schemas/CountByLabel" }
+        byCategory:
+          type: array
+          items: { $ref: "#/components/schemas/CountByLabel" }
+        byClassification:
+          type: array
+          items: { $ref: "#/components/schemas/CountByLabel" }
+    CatalogFilters:
+      type: object
+      required: [categories, classifications, classifications2, classifications3]
+      properties:
+        categories:
+          type: array
+          items: { type: string }
+        classifications:
+          type: array
+          items: { type: string }
+        classifications2:
+          type: array
+          items: { type: string }
+        classifications3:
+          type: array
+          items: { type: string }

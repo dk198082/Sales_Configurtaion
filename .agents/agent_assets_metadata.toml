@@ -1,0 +1,58 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "Ddd1tMtqnQsKHWoq0ARto"
+uri = "file://docs/technical-documentation.html"
+type = "html"
+title = "Sales Configurator — Technical Documentation"
+description = "Complete database schema reference (operational tables, Azure CRM/D365FO views, JSON contracts), form-to-table usage matrix, end-to-end functional flows, and REST API reference."
+logical_id = "f620e3f5-a1ae-461a-ab28-17d70971b0ba"
+content_hash = "sha256:575c3fdf8e2ef4614123a87bd79e25e7cfdae67cae897c5cbb85bdd26cd09bea"
+size = 63621
+mtime_ms = 1797489368593
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/f620e3f5-a1ae-461a-ab28-17d70971b0ba/5f085f01-e726-48f5-989b-602adbb0d5aa"
+storage_version_token = "1797489369233758"
+content_type = "text/html"
+
+[[outputs]]
+id = "VcE1agGlGoYJixysGiYKu"
+uri = "file://docs/functional-guide-with-screens.html"
+type = "html"
+title = "Sales Configurator — Complete Functional Guide (With Screens)"
+description = "Self-contained, print-ready step-by-step functional walkthrough with 9 embedded screenshots covering Home, Opportunities, Guided Configurator, Proposals, Proposal Detail lifecycle, Product Database, Part Detail, Templates, and Software Packages."
+logical_id = "1f678ed2-56bf-4e36-8c27-0083c25ffbf0"
+content_hash = "sha256:9299e5360b529ce7157ecf3a562098791991255e9f416819c955dbf976fcd7a0"
+size = 921188
+mtime_ms = 1797489717213
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/1f678ed2-56bf-4e36-8c27-0083c25ffbf0/fb682490-5f94-4950-9ffe-755143fca8ea"
+storage_version_token = "1797489717994415"
+content_type = "text/html"
+
+[[outputs]]
+id = "ybtgyJzGHFr07bE_jpdar"
+uri = "file://docs/Sales-Configurator-Data-Model.pdf"
+type = "pdf"
+title = "Sales Configurator — Data Model (PDF)"
+description = "7-page PDF Data Model including a landscape vector Entity-Relationship Diagram, complete physical data dictionary for all 14 operational PostgreSQL tables, external read-only CRM/D365FO views & functions, and JSON payload contracts."
+logical_id = "d02b3850-759c-4823-b0f5-57fb563da42b"
+content_hash = "sha256:a76bcf0ace37e5a4c43b43576ffbd4b644753a47c9f3c1b6d15c45aa39a2d018"
+size = 112840
+mtime_ms = 1797492478956
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/d02b3850-759c-4823-b0f5-57fb563da42b/943c6691-4828-4bcf-b6b9-a57c386e5ee4"
+storage_version_token = "1797492487710647"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "DlGs5jVFWE0G_IpJix9Rm"
+uri = "file://generated-artifacts/Sales-Configurator-App-Documentation.html"
+type = "html"
+title = "Sales Configurator — Tabs, Forms, Tables & Field Dictionary"
+description = "Complete self-contained reference documenting all 8 navigation tabs, in-page tabs, 20+ forms and dialogs with their tables/views, and full field dictionaries for every application table and read-only CRM/D365FO view."
+logical_id = "73788ccd-f23b-4b83-af0f-517165a72d76"
+content_hash = "sha256:4d57435aa4d17f0f8ca3f88b75f7e1ae78f9c046daa3af5062e0bdd13511a300"
+size = 53246
+mtime_ms = 1797759696300
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/73788ccd-f23b-4b83-af0f-517165a72d76/e72fd4a6-1696-435f-bd1f-8484a791a089"
+storage_version_token = "1797759702797818"
+content_type = "text/html"

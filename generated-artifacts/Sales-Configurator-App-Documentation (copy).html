@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sales Configurator — Tabs, Forms, Tables &amp; Field Dictionary</title>
+  <style>
+    :root {
+      --bg: #f8faf9;
+      --surface: #ffffff;
+      --ink: #0f241d;
+      --muted: #4b5f57;
+      --border: #d7e2dd;
+      --brand: #0b3d2e;
+      --brand-soft: #eaf3ef;
+      --accent: #146c53;
+      --badge-rw-bg: #e6f4ee;
+      --badge-rw-ink: #0f5132;
+      --badge-ro-bg: #eef2ff;
+      --badge-ro-ink: #2b3a8f;
+      --code-bg: #f1f5f3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+    header.doc-header {
+      background: var(--brand);
+      color: #ffffff;
+      padding: 32px 40px 28px;
+      border-bottom: 4px solid #1f8a68;
+    }
+    header.doc-header .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      opacity: 0.78;
+      margin-bottom: 6px;
+    }
+    header.doc-header h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    header.doc-header p {
+      margin: 0;
+      max-width: 820px;
+      opacity: 0.9;
+      font-size: 14px;
+    }
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 28px 32px 64px;
+    }
+    .toc {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 22px;
+      margin-bottom: 28px;
+    }
+    .toc h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .toc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px 20px;
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .toc-grid a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .toc-grid a:hover { text-decoration: underline; }
+    section.chapter {
+      margin-bottom: 40px;
+    }
+    section.chapter > h2 {
+      font-size: 20px;
+      color: var(--brand);
+      border-bottom: 2px solid var(--brand);
+      padding-bottom: 6px;
+      margin: 0 0 14px;
+    }
+    h3 {
+      font-size: 16px;
+      color: var(--ink);
+      margin: 24px 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    p.lead {
+      color: var(--muted);
+      margin: 0 0 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-bottom: 18px;
+      font-size: 13px;
+    }
+    thead th {
+      background: var(--brand-soft);
+      color: var(--brand);
+      text-align: left;
+      font-weight: 600;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    tbody td {
+      padding: 8px 12px;
+      border-bottom: 1px solid #e8efec;
+      vertical-align: top;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: #fafcfb; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      background: var(--code-bg);
+      padding: 1px 5px;
+      border-radius: 3px;
+      color: #0d3b2c;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      vertical-align: middle;
+    }
+    .badge-rw { background: var(--badge-rw-bg); color: var(--badge-rw-ink); }
+    .badge-ro { background: var(--badge-ro-bg); color: var(--badge-ro-ink); }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .kpi .num { font-size: 24px; font-weight: 700; color: var(--brand); }
+    .kpi .lbl { font-size: 12px; color: var(--muted); }
+    @media print {
+      body { background: #fff; font-size: 11.5px; }
+      header.doc-header { padding: 18px 24px; }
+      .container { padding: 14px 0; }
+      table { page-break-inside: auto; }
+      tr { page-break-inside: avoid; }
+      h3 { page-break-after: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="doc-header">
+    <div class="eyebrow">Tinius Olsen · Sales Configurator (2027)</div>
+    <h1>Application Reference: Tabs, Forms, Tables &amp; Field Dictionary</h1>
+    <p>Complete structural documentation of all navigation tabs, in-page tabs, forms, modals, database tables, read-only CRM/D365FO views, and column definitions in the Sales Configurator application.</p>
+  </header>
+
+  <div class="container">
+    <div class="kpi-row">
+      <div class="kpi"><div class="num">8</div><div class="lbl">Sidebar Navigation Tabs</div></div>
+      <div class="kpi"><div class="num">20+</div><div class="lbl">Pages, Wizard Steps &amp; Dialog Forms</div></div>
+      <div class="kpi"><div class="num">16</div><div class="lbl">Application Database Tables</div></div>
+      <div class="kpi"><div class="num">7</div><div class="lbl">Read-Only CRM / D365FO Views &amp; APIs</div></div>
+    </div>
+
+    <nav class="toc">
+      <h2>Contents</h2>
+      <ul class="toc-grid">
+        <li><a href="#sec-tabs">1. Navigation &amp; In-Page Tabs</a></li>
+        <li><a href="#sec-forms">2. Forms &amp; Tables Used on Each Form</a></li>
+        <li><a href="#sec-tables-app">3. Application Tables — Field Dictionary</a></li>
+        <li><a href="#sec-views-ro">4. Read-Only Views &amp; External Tables — Field Dictionary</a></li>
+      </ul>
+    </nav>
+
+    <!-- SECTION 1: TABS -->
+    <section id="sec-tabs" class="chapter">
+      <h2>1. Navigation &amp; In-Page Tabs</h2>
+      <p class="lead">The application shell provides 8 left-sidebar tabs (plus a full-screen Guided Quote Configurator workflow) and 3 in-page tabs inside Proposal Detail.</p>
+
+      <h3>Sidebar Navigation Tabs</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:18%">Tab Name</th>
+            <th style="width:18%">Route(s)</th>
+            <th style="width:36%">Purpose</th>
+            <th style="width:28%">Primary Tables / Views</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Home</strong></td>
+            <td><code>/</code></td>
+            <td>Personalized landing dashboard for the active "Working as" user: KPI summary cards (Open Opportunities, Open Proposals, Price List Items, Templates), personal ETO Requests cards ("Assigned to me" &amp; "Submitted by me"), and Recent Proposals.</td>
+            <td><code>crm.vw_open_opportunities</code>, <code>d365fo.proposals</code>, <code>d365fo.vw_crmfopricelist_commercialtext</code>, <code>d365fo.quote_templates</code>, ETO App API (<code>crm.eto_requests</code>)</td>
+          </tr>
+          <tr>
+            <td><strong>Proposals</strong></td>
+            <td><code>/proposals</code><br/><code>/proposals/:id</code></td>
+            <td>Searchable/filterable grid of saved proposals with Excel export, plus full Proposal Detail management (header, addresses, lines, attachments, notes, sales order notes, revision history, email/print/order workflows).</td>
+            <td><code>d365fo.proposals</code>, <code>d365fo.proposal_revisions</code>, <code>d365fo.proposal_attachments</code>, <code>d365fo.proposal_notes</code>, <code>crm.quote_salesordernotes</code></td>
+          </tr>
+          <tr>
+            <td><strong>Opportunities</strong></td>
+            <td><code>/opportunities</code><br/><code>/opportunities/:id</code></td>
+            <td>Read-only grid of open CRM opportunities with inline column filters, detail view, Excel export, and one-click <strong>Create Proposal</strong> (auto-selects regional price list and pre-fills customer/commercial details).</td>
+            <td><code>crm.vw_open_opportunities</code>, <code>crm.vw_account_customeraddress</code></td>
+          </tr>
+          <tr>
+            <td><strong>ETO Requests</strong></td>
+            <td><code>/eto-requests</code><br/><code>/eto-requests/:id</code></td>
+            <td>Read-only Engineering-to-Order requests grid with personal reports ("Assigned to me", "Submitted by me", "All"), column chooser, archive visibility, and full ETO Request detail screen.</td>
+            <td>ETO Request App API, <code>crm.eto_requests</code>, <code>crm.eto_users</code></td>
+          </tr>
+          <tr>
+            <td><strong>Sales Group</strong></td>
+            <td><code>/sales-groups</code></td>
+            <td>Read-only grid of Sales Group × Commission Group discount percentages with search, dropdown/text/numeric column filters, and Excel export. Also powers Agent Agency Fee and Distributor Discount % rules.</td>
+            <td><code>d365fo.vw_quote_salesgroup_commission_details</code></td>
+          </tr>
+          <tr>
+            <td><strong>Product Database</strong></td>
+            <td><code>/database</code><br/><code>/parts/:itemNumber</code></td>
+            <td>Full 2027 catalog browser (3,003+ active parts) across 4 regional price lists, plus individual Part Record view with attributes, configurations, commercial text, product pictures, and Quote Configurator Locations.</td>
+            <td><code>d365fo.vw_crmfopricelist_commercialtext</code>, <code>d365fo.part_images</code>, <code>d365fo.part_placements</code>, <code>public.parts</code>, <code>public.part_prices</code></td>
+          </tr>
+          <tr>
+            <td><strong>Template Proposals</strong></td>
+            <td><code>/templates</code></td>
+            <td>Manage reusable System templates (with regional Price List availability) and User templates (personal or shared), including adding catalog parts, editing quantities, and reordering lines.</td>
+            <td><code>d365fo.quote_templates</code>, <code>d365fo.quote_template_lines</code>, <code>d365fo.quote_template_shares</code>, <code>app.app_users</code></td>
+          </tr>
+          <tr>
+            <td><strong>Software Packages</strong></td>
+            <td><code>/software-packages</code></td>
+            <td>Create, edit, and delete database-backed Software Packages grouped by System Type (SC1), with ordered catalog lines and per-line default Discount %.</td>
+            <td><code>d365fo.software_packages</code>, <code>d365fo.software_package_lines</code>, <code>d365fo.software_package_seeds</code></td>
+          </tr>
+          <tr>
+            <td><strong>Quote Configurator</strong> <em>(Full-Screen Wizard)</em></td>
+            <td><code>/quote/:step?</code></td>
+            <td>Guided multi-step proposal builder (Price List → Source → Quote Type → System/Model/Machine/Tooling/Software/Libraries/AFMs/Computer System/Service → Order Details → Review Proposal → Print/PDF Document).</td>
+            <td><code>d365fo.vw_crmfopricelist_commercialtext</code>, <code>d365fo.vw_quote_salesgroup_commission_details</code>, <code>d365fo.proposals</code>, <code>d365fo.quote_templates</code>, <code>d365fo.software_packages</code>, <code>d365fo.part_images</code></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>In-Page Tabs</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:22%">Parent Page</th>
+            <th style="width:22%">In-Page Tab</th>
+            <th style="width:56%">Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td rowspan="3"><strong>Proposal Detail</strong><br/>(<code>/proposals/:id</code>)</td>
+            <td><strong>Header</strong> (Proposal Details)</td>
+            <td>Customer &amp; Opportunity metadata, Prepared By, Proposal Date, Valid Until, Sales Group, Payment/Delivery Terms, Terms Warranty, Warranty Period, Shipping Documents, Bank Document, Letter of Credit, Sales Order Notes, and Attachments.</td>
+          </tr>
+          <tr>
+            <td><strong>Addresses</strong></td>
+            <td>Customer (Billing) Address and Shipping Address with CRM Account Address lookup (<code>Invoice</code>, <code>Primary</code>, <code>Delivery</code>) and "Pull from Opportunity" picker.</td>
+          </tr>
+          <tr>
+            <td><strong>Lines</strong></td>
+            <td>System-grouped and standalone proposal line items with quantities, unit prices, discounts, line totals, and option to open in the Configurator for line editing.</td>
+          </tr>
+          <tr>
+            <td rowspan="2"><strong>ETO Request Dialog</strong><br/>(on Review Proposal)</td>
+            <td><strong>New ETO Request</strong></td>
+            <td>Submit a new Engineering-to-Order request to the ETO Request app and add it as a line on the current proposal.</td>
+          </tr>
+          <tr>
+            <td><strong>Select Existing ETO Request</strong></td>
+            <td>Browse/select an existing ETO request submitted by the active user and add it to the proposal.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 2: FORMS & TABLES -->
+    <section id="sec-forms" class="chapter">
+      <h2>2. Forms &amp; Tables Used on Each Form</h2>
+      <p class="lead">Every interactive page, configurator step, and modal dialog form in the application, mapped to the database tables and views it reads from or writes to.</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:22%">Form / Screen</th>
+            <th style="width:14%">Type</th>
+            <th style="width:34%">Description &amp; Key User Actions</th>
+            <th style="width:30%">Tables &amp; Views Used</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Home Dashboard</strong><br/><code>/</code></td>
+            <td>Dashboard Page</td>
+            <td>Displays KPI counters, "Assigned to me" and "Submitted by me" ETO request panels, overdue banner, and Recent Proposals table.</td>
+            <td><strong>Read:</strong> <code>crm.vw_open_opportunities</code>, <code>d365fo.proposals</code>, <code>d365fo.vw_crmfopricelist_commercialtext</code>, <code>d365fo.quote_templates</code>, ETO App API</td>
+          </tr>
+          <tr>
+            <td><strong>Proposals Grid</strong><br/><code>/proposals</code></td>
+            <td>List / Filter Form</td>
+            <td>Paginated proposals grid with global search, per-column filters, status filtering, Excel export, and navigation to Proposal Detail.</td>
+            <td><strong>Read:</strong> <code>d365fo.proposals</code></td>
+          </tr>
+          <tr>
+            <td><strong>Proposal Detail Form</strong><br/><code>/proposals/:id</code></td>
+            <td>Multi-Tab Edit Form</td>
+            <td>Edits proposal header, commercial terms (Terms Warranty, Warranty Period, Shipping Documents, Bank Document, Letter of Credit), Customer &amp; Shipping addresses, internal notes, Sales Order Notes, and file attachments. Supports saving revisions, printing, emailing, accepting, and creating orders.</td>
+            <td><strong>Read/Write:</strong> <code>d365fo.proposals</code>, <code>d365fo.proposal_revisions</code>, <code>d365fo.proposal_attachments</code>, <code>d365fo.proposal_notes</code>, <code>crm.quote_salesordernotes</code><br/><strong>Read:</strong> <code>crm.vw_open_opportunities</code>, <code>crm.vw_account_customeraddress</code>, <code>d365fo.vw_proposal_salesgroup_list</code>, <code>d365fo.vw_proposal_term_options</code>, <code>crm.fn_prospect_term_options</code></td>
+          </tr>
+          <tr>
+            <td><strong>Proposal Lifecycle Dialogs</strong><br/><em>Send Email, Mark Sent, Finalize &amp; Accept, Create Order, Print Options, Opportunity Picker</em></td>
+            <td>Modal Dialog Forms</td>
+            <td>Handles emailing proposals, updating proposal status (<code>draft</code> → <code>sent</code> → <code>accepted</code> → <code>order_created</code>), validating shipping address &amp; PO attachment before acceptance, configuring print options, and linking/pulling an Opportunity.</td>
+            <td><strong>Read/Write:</strong> <code>d365fo.proposals</code>, <code>d365fo.proposal_revisions</code>, <code>d365fo.proposal_attachments</code><br/><strong>Read:</strong> <code>crm.vw_open_opportunities</code>, <code>crm.vw_account_customeraddress</code></td>
+          </tr>
+          <tr>
+            <td><strong>Opportunities Grid &amp; Detail</strong><br/><code>/opportunities</code><br/><code>/opportunities/:id</code></td>
+            <td>Read-Only Grid &amp; Detail Form</td>
+            <td>Filters open CRM opportunities, inspects full opportunity/account metadata, exports to Excel, and launches <strong>Create Proposal</strong> with pre-populated price list, selling entity, sales group, and commercial terms.</td>
+            <td><strong>Read:</strong> <code>crm.vw_open_opportunities</code>, <code>crm.vw_account_customeraddress</code></td>
+          </tr>
+          <tr>
+            <td><strong>ETO Requests Grid &amp; Detail</strong><br/><code>/eto-requests</code><br/><code>/eto-requests/:id</code></td>
+            <td>Read-Only Grid &amp; Detail Form</td>
+            <td>Switches between personal reports ("Assigned to me", "Submitted by me", "All"), filters/sorts ETO requests, configures visible columns, and views full ETO request details.</td>
+            <td><strong>Read:</strong> ETO Request App API (backed by <code>crm.eto_requests</code>, <code>crm.eto_users</code>)</td>
+          </tr>
+          <tr>
+            <td><strong>Sales Group Grid</strong><br/><code>/sales-groups</code></td>
+            <td>Read-Only Grid Form</td>
+            <td>Displays Sales Group × Commission Group discount percentages with search, dropdown/text/numeric filters, resizable columns, pagination, and Excel export.</td>
+            <td><strong>Read:</strong> <code>d365fo.vw_quote_salesgroup_commission_details</code></td>
+          </tr>
+          <tr>
+            <td><strong>Product Database Grid</strong><br/><code>/database</code></td>
+            <td>Read-Only Grid Form</td>
+            <td>Searches and filters all 3,003+ active parts across 4 regional price lists (US, SA, EU/Asia, China) and location counts, with Excel export.</td>
+            <td><strong>Read:</strong> <code>d365fo.vw_crmfopricelist_commercialtext</code>, <code>d365fo.part_placements</code></td>
+          </tr>
+          <tr>
+            <td><strong>Product Record Form</strong><br/><code>/parts/:itemNumber</code></td>
+            <td>Detail &amp; Management Form</td>
+            <td>Displays catalog attributes, configurations, 4 regional price lists, and Commercial Text. Allows uploading/reordering/deleting Product Pictures and adding/editing/removing Quote Configurator Locations.</td>
+            <td><strong>Read:</strong> <code>d365fo.vw_crmfopricelist_commercialtext</code><br/><strong>Read/Write:</strong> <code>d365fo.part_images</code>, <code>d365fo.part_placements</code></td>
+          </tr>
+          <tr>
+            <td><strong>Template Proposals Form</strong><br/><code>/templates</code></td>
+            <td>CRUD Management Form</td>
+            <td>Creates, renames, shares, and deletes System and User templates; edits System template Price List availability; searches catalog to add parts, edit quantities, and reorder lines.</td>
+            <td><strong>Read/Write:</strong> <code>d365fo.quote_templates</code>, <code>d365fo.quote_template_lines</code>, <code>d365fo.quote_template_shares</code><br/><strong>Read:</strong> <code>app.app_users</code>, <code>d365fo.vw_crmfopricelist_commercialtext</code></td>
+          </tr>
+          <tr>
+            <td><strong>Software Packages Form</strong><br/><code>/software-packages</code></td>
+            <td>CRUD Management Form</td>
+            <td>Creates, edits, and deletes Software Packages per System Type (SC1), managing ordered catalog lines, quantities, and default per-line Discount %.</td>
+            <td><strong>Read/Write:</strong> <code>d365fo.software_packages</code>, <code>d365fo.software_package_lines</code><br/><strong>Read:</strong> <code>d365fo.software_package_seeds</code>, <code>d365fo.vw_crmfopricelist_commercialtext</code></td>
+          </tr>
+          <tr>
+            <td><strong>Guided Quote Configurator</strong><br/><code>/quote/:step?</code></td>
+            <td>Multi-Step Wizard Form</td>
+            <td>Guides salespeople through Price List selection, Source (New / Template / Previous Proposal), Quote Type (New System / Tooling Only / Software Only), Machine/Tooling/Software/Libraries/AFMs/Computer System/Service selection, Order Details, and Review Proposal.</td>
+            <td><strong>Read:</strong> <code>d365fo.vw_crmfopricelist_commercialtext</code>, <code>d365fo.quote_templates</code>, <code>d365fo.quote_template_lines</code>, <code>d365fo.software_packages</code>, <code>d365fo.software_package_lines</code>, <code>d365fo.part_images</code>, <code>d365fo.vw_proposal_term_options</code>, <code>d365fo.vw_proposal_salesgroup_list</code><br/><strong>Read/Write:</strong> <code>d365fo.proposals</code>, <code>d365fo.proposal_revisions</code>, Browser <code>localStorage</code> draft</td>
+          </tr>
+          <tr>
+            <td><strong>Add to Proposal Dialog</strong><br/><code>quote-add-item-dialog.tsx</code></td>
+            <td>Modal Line-Entry Form</td>
+            <td>Selects configuration, quantity, line position, optional flag, and discount for any catalog part. When <code>cf_sellingentity_name = "Agent"</code>, exposes <strong>Agency Sales Price</strong> (mandatory &gt; 0) and auto-calculated <strong>Agency Fee</strong>. When <code>"Distributor"</code>, auto-applies the Sales Group × Commission Group Discount %.</td>
+            <td><strong>Read:</strong> <code>d365fo.vw_crmfopricelist_commercialtext</code>, <code>d365fo.part_images</code>, <code>d365fo.vw_quote_salesgroup_commission_details</code><br/><strong>Write:</strong> Active proposal draft lines</td>
+          </tr>
+          <tr>
+            <td><strong>Custom / TBC / ETO / Service / Discount Dialogs</strong></td>
+            <td>Modal Line-Entry Forms</td>
+            <td>Adds TBC (To Be Confirmed) custom lines, new or existing ETO Request lines, Service/Calibration lines with manual price, and All-Lines universal discounts.</td>
+            <td><strong>Read:</strong> <code>crm.eto_requests</code>, <code>crm.eto_users</code>, ETO Request App API<br/><strong>Write:</strong> Active proposal draft lines (and ETO App API when creating new ETO)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 3: APPLICATION TABLES -->
+    <section id="sec-tables-app" class="chapter">
+      <h2>3. Application Database Tables — Field Dictionary</h2>
+      <p class="lead">All relational tables managed by the application (PostgreSQL / Drizzle ORM across <code>app</code>, <code>d365fo</code>, <code>crm</code>, and <code>public</code> schemas).</p>
+
+      <h3><code>app.app_users</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">User directory for the "Working as" selector (Sales vs Admin roles, email used for ETO and Opportunity filtering).</p>
+      <table>
+        <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>serial (integer)</td><td>PK</td><td>Unique user identifier.</td></tr>
+          <tr><td><code>name</code></td><td>text</td><td>NOT NULL</td><td>Display name shown in "Working as" and Prepared By.</td></tr>
+          <tr><td><code>email</code></td><td>text</td><td>Nullable</td><td>User email address; links to CRM opportunity owner and ETO app identity.</td></tr>
+          <tr><td><code>created_at</code></td><td>timestamptz</td><td>NOT NULL, default now()</td><td>Timestamp when the user record was created.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>d365fo.proposals</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">Master table storing saved proposals, status, summary totals, shipping address, and serialized header/line/layout JSON snapshots.</p>
+      <table>
+        <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>serial (integer)</td><td>PK</td><td>Internal proposal ID.</td></tr>
+          <tr><td><code>proposal_number</code></td><td>text</td><td>NOT NULL, indexed</td><td>Human-readable proposal identifier (e.g., <code>P-XXXXXX</code>).</td></tr>
+          <tr><td><code>revision_id</code></td><td>integer</td><td>NOT NULL, default 1</td><td>Current revision counter, incremented on saved revisions.</td></tr>
+          <tr><td><code>customer_company</code></td><td>text</td><td>NOT NULL</td><td>Customer / account company name.</td></tr>
+          <tr><td><code>end_user</code></td><td>text</td><td>Nullable</td><td>End user name when different from customer company.</td></tr>
+          <tr><td><code>prepared_by</code></td><td>text</td><td>Nullable</td><td>Salesperson name who prepared the proposal.</td></tr>
+          <tr><td><code>quote_date</code></td><td>text</td><td>NOT NULL</td><td>Proposal date (ISO date string).</td></tr>
+          <tr><td><code>valid_until</code></td><td>text</td><td>Nullable</td><td>Proposal expiration / validity date.</td></tr>
+          <tr><td><code>price_list_id</code></td><td>text</td><td>NOT NULL</td><td>Selected price list key (<code>us</code>, <code>sa</code>, <code>eu-asia</code>, <code>cn</code>).</td></tr>
+          <tr><td><code>price_list_label</code></td><td>text</td><td>NOT NULL</td><td>Human-readable price list label (e.g., United States).</td></tr>
+          <tr><td><code>quote_type</code></td><td>text</td><td>Nullable</td><td>Originating configurator path (<code>new-system</code>, <code>tooling-accessories</code>, <code>software-only</code>).</td></tr>
+          <tr><td><code>status</code></td><td>text</td><td>NOT NULL, default 'draft'</td><td>Lifecycle status (<code>draft</code>, <code>sent</code>, <code>accepted</code>, <code>order_created</code>, etc.).</td></tr>
+          <tr><td><code>line_count</code></td><td>integer</td><td>NOT NULL, default 0</td><td>Total number of line items on the proposal.</td></tr>
+          <tr><td><code>system_count</code></td><td>integer</td><td>NOT NULL, default 0</td><td>Count of configured System groups.</td></tr>
+          <tr><td><code>totals_json</code></td><td>text</td><td>NOT NULL, default '[]'</td><td>JSON array of currency totals (<code>[{ currency, amount }]</code>).</td></tr>
+          <tr><td><code>details_json</code></td><td>text</td><td>NOT NULL</td><td>JSON object holding full commercial/header fields: Opportunity link, <code>sellingEntity</code>, <code>salesGroup</code>, Contact, Bill-To/Ship-To addresses, Payment/Delivery terms, Terms Warranty, Warranty Period, Shipping Documents, Bank Document, Letter of Credit, notes, and print settings.</td></tr>
+          <tr><td><code>items_json</code></td><td>text</td><td>NOT NULL</td><td>JSON array of <code>QuoteItem</code> lines (item number, configuration, quantity, 4 regional prices, discount, optional flag, system grouping, <code>itemCommGroup</code>, <code>agencySalesPrice</code>, <code>agencyFee</code>, <code>distributorDiscount</code>, ETO/TBC metadata).</td></tr>
+          <tr><td><code>layout_json</code></td><td>text</td><td>Nullable</td><td>JSON Review Proposal group ordering and system layout.</td></tr>
+          <tr><td><code>shipping_street1</code>, <code>shipping_street2</code>, <code>shipping_street3</code></td><td>text</td><td>Nullable</td><td>Structured shipping street address lines 1–3.</td></tr>
+          <tr><td><code>shipping_city</code>, <code>shipping_state</code>, <code>shipping_postal_code</code>, <code>shipping_country</code></td><td>text</td><td>Nullable</td><td>Structured shipping city, state/province, postal code, and country.</td></tr>
+          <tr><td><code>created_by_user_id</code></td><td>integer</td><td>Nullable</td><td>ID of the <code>app_users</code> record that created the proposal.</td></tr>
+          <tr><td><code>created_at</code>, <code>updated_at</code></td><td>timestamptz</td><td>NOT NULL, indexed</td><td>Creation and last-updated timestamps.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>d365fo.proposal_revisions</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">Immutable point-in-time revision snapshots of a proposal.</p>
+      <table>
+        <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>serial (integer)</td><td>PK</td><td>Revision record ID.</td></tr>
+          <tr><td><code>proposal_id</code></td><td>integer</td><td>FK → <code>proposals.id</code> (cascade)</td><td>Parent proposal ID.</td></tr>
+          <tr><td><code>revision_id</code></td><td>integer</td><td>NOT NULL</td><td>Sequential revision number for the proposal.</td></tr>
+          <tr><td><code>summary</code></td><td>text</td><td>Nullable</td><td>Change note / revision summary.</td></tr>
+          <tr><td><code>saved_by</code></td><td>text</td><td>Nullable</td><td>Name of the user who saved the revision.</td></tr>
+          <tr><td><code>status</code></td><td>text</td><td>NOT NULL, default 'draft'</td><td>Proposal status at the time of revision.</td></tr>
+          <tr><td><code>totals_json</code>, <code>details_json</code>, <code>items_json</code>, <code>layout_json</code></td><td>text</td><td>NOT NULL (layout nullable)</td><td>Snapshot copies of proposal totals, details, line items, and layout.</td></tr>
+          <tr><td><code>created_at</code></td><td>timestamptz</td><td>NOT NULL</td><td>Timestamp when the revision was saved.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>d365fo.proposal_attachments</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">File attachments linked to proposals (stored in Azure Blob Storage with <code>azure-blob:</code> paths, or legacy Replit Object Storage).</p>
+      <table>
+        <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>serial (integer)</td><td>PK</td><td>Attachment ID.</td></tr>
+          <tr><td><code>proposal_id</code></td><td>integer</td><td>FK → <code>proposals.id</code> (cascade)</td><td>Parent proposal ID.</td></tr>
+          <tr><td><code>storage_path</code></td><td>text</td><td>NOT NULL</td><td>Storage locator (e.g., <code>azure-blob:proposals/&lt;id&gt;/&lt;uuid&gt;/&lt;file&gt;</code>).</td></tr>
+          <tr><td><code>file_name</code></td><td>text</td><td>NOT NULL</td><td>Original uploaded file name.</td></tr>
+          <tr><td><code>content_type</code></td><td>text</td><td>NOT NULL</td><td>MIME type (e.g., <code>application/pdf</code>).</td></tr>
+          <tr><td><code>size_bytes</code></td><td>integer</td><td>NOT NULL</td><td>File size in bytes (max 25 MB).</td></tr>
+          <tr><td><code>uploaded_by</code></td><td>text</td><td>Nullable</td><td>User who uploaded the file.</td></tr>
+          <tr><td><code>created_at</code></td><td>timestamptz</td><td>NOT NULL</td><td>Upload timestamp.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>d365fo.proposal_notes</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">Internal timestamped notes attached to a proposal.</p>
+      <table>
+        <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>serial (integer)</td><td>PK</td><td>Note ID.</td></tr>
+          <tr><td><code>proposal_id</code></td><td>integer</td><td>FK → <code>proposals.id</code> (cascade)</td><td>Parent proposal ID.</td></tr>
+          <tr><td><code>body</code></td><td>text</td><td>NOT NULL</td><td>Plain-text note content.</td></tr>
+          <tr><td><code>author</code></td><td>text</td><td>Nullable</td><td>Author display name.</td></tr>
+          <tr><td><code>created_at</code></td><td>timestamptz</td><td>NOT NULL</td><td>Timestamp when note was added.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>crm.quote_salesordernotes</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">Structured Sales Order Notes linked to proposals by proposal number reference.</p>
+      <table>
+        <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>rowid</code></td><td>serial (integer)</td><td>PK</td><td>Auto-increment row identifier.</td></tr>
+          <tr><td><code>sales_order_note_id</code></td><td>text</td><td>NOT NULL</td><td>UUID identifier for the sales order note.</td></tr>
+          <tr><td><code>notes_type</code></td><td>text</td><td>NOT NULL</td><td>Category / type of sales order note.</td></tr>
+          <tr><td><code>restrictions</code></td><td>text</td><td>Nullable</td><td>Visibility/restriction flag (e.g., Internal vs External).</td></tr>
+          <tr><td><code>details</code></td><td>text</td><td>Nullable</td><td>Detailed note text.</td></tr>
+          <tr><td><code>proposalnumberref</code></td><td>text</td><td>NOT NULL, indexed</td><td>Proposal number reference linking back to <code>proposals.proposal_number</code>.</td></tr>
+          <tr><td><code>created_on</code></td><td>timestamptz</td><td>NOT NULL</td><td>Creation timestamp.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>d365fo.quote_templates</code>, <code>d365fo.quote_template_lines</code> &amp; <code>d365fo.quote_template_shares</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">Reusable proposal templates (System templates with regional price list availability, and User templates with optional sharing). Never store prices, discounts, or Optional flags.</p>
+      <table>
+        <thead><tr><th style="width:24%">Table.Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>quote_templates.id</code></td><td>serial</td><td>PK</td><td>Template ID.</td></tr>
+          <tr><td><code>quote_templates.name</code></td><td>text</td><td>NOT NULL</td><td>Template display name.</td></tr>
+          <tr><td><code>quote_templates.scope</code></td><td>text</td><td>NOT NULL</td><td><code>system</code> or <code>user</code>.</td></tr>
+          <tr><td><code>quote_templates.price_list_ids</code></td><td>text[]</td><td>NOT NULL</td><td>Array of enabled Price List IDs (<code>us</code>, <code>sa</code>, <code>eu-asia</code>, <code>cn</code>) for System templates.</td></tr>
+          <tr><td><code>quote_templates.owner_user_id</code></td><td>integer</td><td>FK → <code>app_users.id</code></td><td>Owner user ID for User templates (null for System templates).</td></tr>
+          <tr><td><code>quote_templates.created_at / updated_at</code></td><td>timestamptz</td><td>NOT NULL</td><td>Creation and last modification timestamps.</td></tr>
+          <tr><td><code>quote_template_lines.id</code></td><td>serial</td><td>PK</td><td>Template line ID.</td></tr>
+          <tr><td><code>quote_template_lines.template_id</code></td><td>integer</td><td>FK → <code>quote_templates.id</code></td><td>Parent template ID (cascade delete).</td></tr>
+          <tr><td><code>quote_template_lines.position</code></td><td>integer</td><td>NOT NULL</td><td>Display/insertion order index.</td></tr>
+          <tr><td><code>quote_template_lines.item_number</code></td><td>text</td><td>NOT NULL</td><td>Catalog part number.</td></tr>
+          <tr><td><code>quote_template_lines.configuration_code</code></td><td>text</td><td>Nullable</td><td>Selected configuration code (if configured part).</td></tr>
+          <tr><td><code>quote_template_lines.quantity</code></td><td>integer</td><td>NOT NULL</td><td>Default line quantity.</td></tr>
+          <tr><td><code>quote_template_lines.system_number</code></td><td>integer</td><td>Nullable</td><td>System group number (null = standalone line).</td></tr>
+          <tr><td><code>quote_template_lines.source</code></td><td>jsonb</td><td>Nullable</td><td>Configurator navigation source metadata (quoteType, classifications).</td></tr>
+          <tr><td><code>quote_template_shares.template_id / user_id</code></td><td>integer, integer</td><td>Composite PK</td><td>Grants read access on a User template to another <code>app_users</code> record.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>d365fo.software_packages</code>, <code>d365fo.software_package_lines</code> &amp; <code>d365fo.software_package_seeds</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">Database-backed recommended software bundles per System Type (SC1) with editable per-line default discounts.</p>
+      <table>
+        <thead><tr><th style="width:24%">Table.Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>software_packages.id</code></td><td>serial</td><td>PK</td><td>Package ID.</td></tr>
+          <tr><td><code>software_packages.name</code></td><td>text</td><td>NOT NULL</td><td>Package name (e.g., MFI Software Package).</td></tr>
+          <tr><td><code>software_packages.sc1</code></td><td>text</td><td>NOT NULL, indexed</td><td>Associated System Type (Sales Classification 1).</td></tr>
+          <tr><td><code>software_packages.updated_at</code></td><td>timestamptz</td><td>NOT NULL</td><td>Last update timestamp.</td></tr>
+          <tr><td><code>software_package_lines.id</code></td><td>serial</td><td>PK</td><td>Package line ID.</td></tr>
+          <tr><td><code>software_package_lines.package_id</code></td><td>integer</td><td>FK → <code>software_packages.id</code></td><td>Parent package ID (cascade delete).</td></tr>
+          <tr><td><code>software_package_lines.position</code></td><td>integer</td><td>NOT NULL</td><td>Line display order.</td></tr>
+          <tr><td><code>software_package_lines.item_number</code></td><td>text</td><td>NOT NULL</td><td>Catalog software/library/AFM part number.</td></tr>
+          <tr><td><code>software_package_lines.configuration_code</code></td><td>text</td><td>Nullable</td><td>Configuration code (e.g., <code>21001197-PP3</code>).</td></tr>
+          <tr><td><code>software_package_lines.quantity</code></td><td>integer</td><td>NOT NULL</td><td>Default quantity.</td></tr>
+          <tr><td><code>software_package_lines.discount_percent</code></td><td>numeric(5,2)</td><td>NOT NULL, default 0</td><td>Default discount percentage (0–100, e.g., 100% for bundled libraries).</td></tr>
+          <tr><td><code>software_package_seeds.key / applied_at</code></td><td>text / timestamptz</td><td>PK</td><td>One-time seed markers preventing deleted packages from being recreated on restart.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>d365fo.part_placements</code> &amp; <code>d365fo.part_placement_seeds</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">Display/record table showing every Quote Configurator path and step where a Product Database part appears.</p>
+      <table>
+        <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>serial</td><td>PK</td><td>Placement record ID.</td></tr>
+          <tr><td><code>item_number</code></td><td>text</td><td>NOT NULL, indexed</td><td>Part number (intentionally no FK so catalog reimports preserve placements).</td></tr>
+          <tr><td><code>quote_path</code></td><td>text</td><td>NOT NULL</td><td>Configurator path (e.g., New System, Tooling/Accessories Only, Software Only).</td></tr>
+          <tr><td><code>step</code></td><td>text</td><td>NOT NULL</td><td>Configurator step name/number.</td></tr>
+          <tr><td><code>system_type</code>, <code>model_type</code></td><td>text</td><td>Nullable</td><td>Optional System Type (SC1) and Model Type (SC3) for machine/tooling steps.</td></tr>
+          <tr><td><code>updated_at</code></td><td>timestamptz</td><td>NOT NULL</td><td>Last update timestamp.</td></tr>
+          <tr><td><code>part_placement_seeds.key / applied_at</code></td><td>text / timestamptz</td><td>PK</td><td>One-time seed markers preserving manual removals.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>d365fo.part_images</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">Metadata for uploaded product pictures (stored alongside SharePoint-synced product renditions).</p>
+      <table>
+        <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>serial</td><td>PK</td><td>Image record ID.</td></tr>
+          <tr><td><code>item_number</code></td><td>text</td><td>NOT NULL, indexed</td><td>Associated catalog item number.</td></tr>
+          <tr><td><code>object_path</code></td><td>text</td><td>NOT NULL</td><td>Storage path for the image asset.</td></tr>
+          <tr><td><code>file_name</code></td><td>text</td><td>NOT NULL</td><td>Original file name.</td></tr>
+          <tr><td><code>content_type</code></td><td>text</td><td>NOT NULL</td><td>MIME type (JPEG/PNG/WebP).</td></tr>
+          <tr><td><code>sort_order</code></td><td>integer</td><td>NOT NULL, default 0</td><td>Display order (<code>0</code> = primary image shown in Review Proposal &amp; Print).</td></tr>
+          <tr><td><code>created_at</code></td><td>timestamptz</td><td>NOT NULL</td><td>Upload timestamp.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>public.parts</code> &amp; <code>public.part_prices</code> <span class="badge badge-rw">Catalog Schema</span></h3>
+      <p class="lead">Local catalog schema matching the 2027 regional price lists (the running API reads live data from <code>d365fo.vw_crmfopricelist_commercialtext</code>).</p>
+      <table>
+        <thead><tr><th style="width:24%">Table.Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>parts.item_number</code></td><td>text</td><td>PK</td><td>Item number (text to preserve leading zeros and slashes).</td></tr>
+          <tr><td><code>parts.description</code></td><td>text</td><td>NOT NULL</td><td>Part description.</td></tr>
+          <tr><td><code>parts.sales_unit</code></td><td>text</td><td>Nullable</td><td>Unit of measure (e.g., EA).</td></tr>
+          <tr><td><code>parts.sales_classification_1 / 2 / 3</code></td><td>text</td><td>Nullable</td><td>SC1 (System Type), SC2 (Machine / Tooling / etc.), SC3 (Model / Library / AFM).</td></tr>
+          <tr><td><code>parts.item_comm_group</code></td><td>text</td><td>Nullable</td><td>Item Commission Group name (e.g., <code>Heavy Industrial - Machines</code>); matched against <code>d365fo.vw_quote_salesgroup_commission_details</code> for Agent &amp; Distributor pricing.</td></tr>
+          <tr><td><code>parts.item_category</code>, <code>test_standard</code>, <code>sales_notes</code>, <code>commercial_text</code></td><td>text</td><td>Nullable</td><td>Category, test standard, internal sales notes, and customer-facing commercial text.</td></tr>
+          <tr><td><code>parts.sort_order</code></td><td>integer</td><td>NOT NULL</td><td>Catalog sort position.</td></tr>
+          <tr><td><code>part_prices.id</code></td><td>serial</td><td>PK</td><td>Price row ID.</td></tr>
+          <tr><td><code>part_prices.item_number</code></td><td>text</td><td>FK → <code>parts.item_number</code></td><td>Parent part number.</td></tr>
+          <tr><td><code>part_prices.configuration_code / configuration_name</code></td><td>text</td><td>Nullable (unique with item)</td><td>Configuration code &amp; name (null for unconfigured parts).</td></tr>
+          <tr><td><code>part_prices.price_united_states</code>, <code>price_south_america</code>, <code>price_europe_asia</code>, <code>price_china</code></td><td>numeric(14,2)</td><td>Nullable</td><td>Regional list prices (null = unpriced, never 0).</td></tr>
+          <tr><td><code>part_prices.europe_asia_currency</code></td><td>text</td><td>Nullable</td><td>Currency code for Europe/Asia (<code>USD</code> or <code>GBP</code>).</td></tr>
+          <tr><td><code>part_prices.sort_order</code></td><td>integer</td><td>NOT NULL</td><td>Configuration sort order.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 4: READ-ONLY VIEWS & EXTERNAL TABLES -->
+    <section id="sec-views-ro" class="chapter">
+      <h2>4. Read-Only Enterprise Views &amp; External Tables — Field Dictionary</h2>
+      <p class="lead">Read-only CRM and D365FO views queried live from Azure PostgreSQL (never written to by this application).</p>
+
+      <h3><code>d365fo.vw_crmfopricelist_commercialtext</code> <span class="badge badge-ro">Read-Only View</span></h3>
+      <p class="lead">Authoritative live catalog feed powering Product Database, Part Detail, Templates, Software Packages, and Quote Configurator.</p>
+      <table>
+        <thead><tr><th style="width:28%">Key Fields</th><th style="width:72%">Description</th></tr></thead>
+        <tbody>
+          <tr><td>Item attributes</td><td><code>item_number</code>, <code>description</code>, <code>sales_unit</code>, <code>sales_classification_1</code> (SC1), <code>sales_classification_2</code> (SC2), <code>sales_classification_3</code> (SC3), <code>item_comm_group</code>, <code>item_category</code>, <code>test_standard</code>, <code>sales_notes</code>, <code>commercial_text</code>.</td></tr>
+          <tr><td>Configurations &amp; Prices</td><td><code>configuration_code</code>, <code>configuration_name</code>, and regional prices for United States (USD), South America (USD), Europe/Asia (USD/GBP + currency), and China (CNY).</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>crm.vw_open_opportunities</code> <span class="badge badge-ro">Read-Only View</span></h3>
+      <p class="lead">Open CRM opportunities displayed on Opportunities, Home KPIs, Opportunity Picker, and Create Proposal pre-fill.</p>
+      <table>
+        <thead><tr><th style="width:28%">Fields</th><th style="width:72%">Description</th></tr></thead>
+        <tbody>
+          <tr><td>Opportunity Identity</td><td><code>opportunityid</code>, <code>topic</code> (name), <code>status</code>, <code>statusReason</code>, <code>rating</code>, <code>owner</code>, <code>ownerEmail</code>, <code>createdOn</code>, <code>modifiedOn</code>, <code>modifiedBy</code>, <code>estimatedCloseDate</code>, <code>estimatedValue</code>, <code>currency</code>.</td></tr>
+          <tr><td>Customer &amp; Contact</td><td><code>customerid</code> (account GUID), <code>potentialCustomer</code> (account name), <code>accountType</code> (e.g., Prospect vs Customer), <code>contactName</code>, <code>contactEmail</code>, <code>contactPhone</code>, <code>address</code> / <code>country</code>.</td></tr>
+          <tr><td>Regional &amp; Commercial Fields</td><td><code>cf_usukin_name</code> (US/UK/IN/CN region selector), <code>priceList</code>, <code>cf_sellingentity_name</code> (<code>Agent</code>, <code>Distributor</code>, <code>End User</code>), and region-resolved <code>accountnum</code>, <code>salesgroup</code>, <code>deliveryterm</code>, <code>paymentterm</code>, <code>modeofdelivery</code>, <code>methodofpayment</code>.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>d365fo.vw_quote_salesgroup_commission_details</code> <span class="badge badge-ro">Read-Only View</span></h3>
+      <p class="lead">Sales Group × Commission Group discount matrix (1,646 rows). Powers the <strong>Sales Group</strong> tab, Agent Agency Fee formula, and Distributor automatic line Discount %.</p>
+      <table>
+        <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:58%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>salesgroup</code></td><td>text</td><td>Sales Group code (matches Opportunity <code>salesgroup</code>, e.g., <code>10010</code>).</td></tr>
+          <tr><td><code>salesgroupname</code></td><td>text</td><td>Sales Group display name (e.g., <code>Aimil Ltd</code>).</td></tr>
+          <tr><td><code>commissiongroup</code></td><td>text</td><td>Commission Group code (e.g., <code>100</code>, <code>200</code>, <code>300</code>, <code>400</code>).</td></tr>
+          <tr><td><code>commissiongroupname</code></td><td>text</td><td>Commission Group name (matches catalog <code>item_comm_group</code>, e.g., <code>Heavy Industrial - Machines</code>).</td></tr>
+          <tr><td><code>discount</code></td><td>numeric</td><td>Commission / distributor discount percentage (e.g., <code>15</code> = 15%).</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>crm.vw_account_customeraddress</code> <span class="badge badge-ro">Read-Only View</span></h3>
+      <p class="lead">Account billing and delivery addresses used on Proposal Detail's Addresses tab.</p>
+      <table>
+        <thead><tr><th style="width:28%">Fields</th><th style="width:72%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>parentid</code></td><td>CRM Account GUID matching <code>opportunity.customerid</code>.</td></tr>
+          <tr><td><code>addresstypecode</code> / <code>addressType</code></td><td>Address role: <code>Invoice</code>, <code>Primary</code>, or <code>Delivery</code>.</td></tr>
+          <tr><td>Address Lines</td><td><code>name</code>, <code>line1</code>, <code>line2</code>, <code>line3</code>, <code>city</code>, <code>stateorprovince</code>, <code>postalcode</code>, <code>country</code>.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>d365fo.vw_proposal_salesgroup_list</code> &amp; <code>d365fo.vw_proposal_term_options</code> <span class="badge badge-ro">Read-Only Views</span></h3>
+      <p class="lead">Dropdown option sources for Proposal Detail and Order Details (with <code>crm.fn_prospect_term_options(uuid)</code> for prospect opportunities).</p>
+      <table>
+        <thead><tr><th style="width:32%">View / Function</th><th style="width:68%">Columns &amp; Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>d365fo.vw_proposal_salesgroup_list</code></td><td><code>salesgroup</code>, <code>salesgroup_display</code> — populates the Sales Group dropdown when creating/editing proposals for Prospect accounts.</td></tr>
+          <tr><td><code>d365fo.vw_proposal_term_options</code> &amp; <code>crm.fn_prospect_term_options</code></td><td><code>term_type</code>, <code>code</code>, <code>description</code>, <code>company</code> — populates Payment Term, Delivery Term, Mode of Delivery, and Method of Payment dropdowns.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>crm.eto_requests</code> &amp; <code>crm.eto_users</code> (+ ETO Request App API) <span class="badge badge-ro">Read-Only / External API</span></h3>
+      <p class="lead">Engineering-to-Order requests surfaced on Home ETO cards, ETO Requests tab, and the Review Proposal ETO dialog.</p>
+      <table>
+        <thead><tr><th style="width:28%">Key Fields</th><th style="width:72%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>crm.eto_requests</code></td><td><code>id</code>, <code>eto_number</code> (e.g., <code>ETO-0008</code>), <code>customer_name</code>, <code>system_type</code>, <code>stage</code> (e.g., <code>ART Review</code>), <code>status</code>, <code>description</code>, <code>submitted_by_id</code>, <code>assigned_to_id</code>, <code>created_at</code>, <code>updated_at</code>, <code>is_archived</code>.</td></tr>
+          <tr><td><code>crm.eto_users</code></td><td><code>id</code>, <code>name</code>, <code>email</code> — maps the active "Working as" user's email to ETO request submitter/assignee records.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+</body>
+</html>
