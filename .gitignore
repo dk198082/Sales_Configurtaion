@@ -53,3 +53,9 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Environment variables and secrets
+**/.env
+**/.env.*
+.env
+.env.*
