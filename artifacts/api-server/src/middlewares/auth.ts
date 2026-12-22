@@ -37,7 +37,7 @@ export function sessionMiddleware(): RequestHandler {
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** POST calls that only look data up, so Read Only users may make them. */
-const READ_ONLY_POSTS = [/^\/parts\/commercial-text$/, /^\/part-images\/primary$/];
+const READ_ONLY_POSTS = [/^\/parts\/commercial-text$/, /^\/part-images\/primary$/, /^\/sales-groups\/agency-sheet-rates$/];
 
 /** Paths that work without signing in. */
 const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/auth\/callback$/, /^\/me$/, /^\/logout$/];

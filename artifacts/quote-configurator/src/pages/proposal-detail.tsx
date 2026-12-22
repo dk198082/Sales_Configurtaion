@@ -33,10 +33,12 @@ import { SendProposalEmailDialog } from "@/components/send-proposal-email-dialog
 import { MarkProposalSentDialog } from "@/components/mark-proposal-sent-dialog";
 import { QuoteDocument } from "@/components/quote-document";
 import { QuoteDocumentViewer } from "@/components/quote-document-generator";
+import { OrderAgencySheetViewer } from "@/components/order-agency-sheet";
 import { ProposalPrintOptionsDialog, type ProposalPrintOptions } from "@/components/proposal-print-options-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkingAs } from "@/hooks/use-working-as";
+import { useAuthState } from "@/lib/auth-session";
 
 const STATUS_LABELS: Record<ProposalStatus, string> = {
   draft: "Draft",
@@ -144,6 +146,11 @@ export default function ProposalDetailPage() {
   const proposalId = Number(params?.id);
   const queryClient = useQueryClient();
   const { user } = useWorkingAs();
+  const auth = useAuthState();
+  const signedInEmail =
+    auth.status === "signed-in"
+      ? auth.user.email
+      : ((user as { email?: string | null } | null)?.email ?? null);
 
   const query = useQuery({
     queryKey: [...PROPOSALS_QUERY_KEY, "detail", proposalId],
@@ -181,6 +188,7 @@ export default function ProposalDetailPage() {
   const [finalizeOpen, setFinalizeOpen] = useState(false);
   const [createOrderOpen, setCreateOrderOpen] = useState(false);
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+  const [agencySheetOpen, setAgencySheetOpen] = useState(false);
 
   const archiveMutation = useMutation({
     mutationFn: () => updateProposalStatus(proposalId, "archived"),
@@ -882,6 +890,14 @@ export default function ProposalDetailPage() {
           >
             <Eye aria-hidden="true" className="h-3.5 w-3.5" /> View / Print PDF
           </button>
+          <button
+            type="button"
+            onClick={() => setAgencySheetOpen(true)}
+            data-testid="button-order-agency-sheet"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-card px-3.5 text-xs font-medium hover:bg-muted"
+          >
+            <Eye aria-hidden="true" className="h-3.5 w-3.5" /> Order Agency Sheet
+          </button>
           {status === "sent" && (
             <button
               type="button"
@@ -892,7 +908,7 @@ export default function ProposalDetailPage() {
               <GitBranch aria-hidden="true" className="h-3.5 w-3.5" /> Revise
             </button>
           )}
-          {status === "draft" && (
+          {(status === "draft" || status === "sent" || status === "accepted") && (
             <button
               type="button"
               onClick={() => setSendEmailOpen(true)}
@@ -2264,8 +2280,11 @@ export default function ProposalDetailPage() {
           proposal={proposal}
           details={details}
           senderName={user?.name ?? details.preparedBy ?? null}
+          senderEmail={signedInEmail ?? details.preparedByEmail ?? null}
+          accountEmail={accountContactsQuery.data?.accountEmail ?? null}
+          accountContacts={accountContactsQuery.data?.contacts ?? []}
           onClose={() => setSendEmailOpen(false)}
-          onSent={(updated, recipientCount) => {
+          onSent={(updated, email) => {
             queryClient.setQueryData([...PROPOSALS_QUERY_KEY, "detail", proposalId], updated);
             queryClient.invalidateQueries({ queryKey: PROPOSALS_QUERY_KEY });
             setStatus(updated.status);
@@ -2273,8 +2292,15 @@ export default function ProposalDetailPage() {
             setDirty(false);
             setFormError(null);
             setSendEmailOpen(false);
-            setSaveMessage(`Proposal status updated to Active (test email logged for ${recipientCount} ${recipientCount === 1 ? "recipient" : "recipients"})`);
-            setTimeout(() => setSaveMessage(null), 5000);
+            const fromPart = email.from ? ` from ${email.from}` : "";
+            const attPart =
+              email.attachmentNames.length > 0
+                ? ` · Attached: ${email.attachmentNames.join(", ")}`
+                : "";
+            setSaveMessage(
+              `Test email sent${fromPart} to ${email.to.join(", ")}${attPart}`,
+            );
+            setTimeout(() => setSaveMessage(null), 7000);
           }}
         />
       )}
@@ -2354,6 +2380,19 @@ export default function ProposalDetailPage() {
           confirmLabel="View / Print Report"
           onOpenChange={(open) => { if (!open) setPendingPrintSnapshot(null); }}
           onConfirm={confirmProposalPrintOptions}
+        />
+      )}
+
+      {agencySheetOpen && details && (
+        <OrderAgencySheetViewer
+          open={agencySheetOpen}
+          onClose={() => setAgencySheetOpen(false)}
+          items={proposal.items}
+          priceListId={proposal.priceListId}
+          priceListLabel={proposal.priceListLabel}
+          details={details}
+          proposalNumber={proposal.proposalNumber}
+          revisionNumber={proposal.revisionId}
         />
       )}
 

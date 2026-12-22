@@ -6,7 +6,14 @@ import {
 } from "@/lib/proposals-api";
 import { PRICE_LIST_REGION } from "@/lib/quote-items";
 import { buildQuoteDocument, type QuoteDocumentDetails } from "@/lib/quote-document";
-import { acceptedProposalPdfFileName, generateProposalPdfFile } from "@/lib/quote-document-pdf";
+import { buildOrderAgencySheet } from "@/lib/order-agency-sheet";
+import { fetchAgencySheetRates } from "@/lib/sales-groups-api";
+import {
+  acceptedProposalPdfFileName,
+  generateOrderAgencySheetPdfFile,
+  generateProposalPdfFile,
+  orderAgencySheetPdfFileName,
+} from "@/lib/quote-document-pdf";
 import { QuoteDocument } from "@/components/quote-document";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -56,6 +63,8 @@ export function FinalizeAcceptDialog({
   }, [proposal.items, proposal.layout, proposal.priceListId, mergedDetails.includeOptional]);
 
   const acceptedFileName = acceptedProposalPdfFileName(proposal.proposalNumber, proposal.revisionId);
+  const isAgent = (mergedDetails.sellingEntity ?? "").trim().toLowerCase() === "agent";
+  const agencySheetFileName = orderAgencySheetPdfFileName(proposal.proposalNumber, proposal.revisionId);
 
   function addPoFiles(incoming: FileList | File[] | null) {
     if (!incoming) return;
@@ -98,6 +107,35 @@ export function FinalizeAcceptDialog({
         await uploadProposalAttachment(proposal.id, poFile, uploadedBy);
       }
       await uploadProposalAttachment(proposal.id, pdfFile, uploadedBy);
+
+      if (isAgent) {
+        const region = PRICE_LIST_REGION[proposal.priceListId];
+        const salesGroup = (mergedDetails.salesGroup ?? "").trim();
+        const itemNumbers = [...new Set(proposal.items.map((i) => i.itemNumber).filter(Boolean))];
+        const ratesResponse = itemNumbers.length > 0
+          ? await fetchAgencySheetRates(salesGroup, itemNumbers).catch(() => ({
+              salesGroup,
+              salesGroupName: "",
+              ratesByItemNumber: {},
+            }))
+          : { salesGroup, salesGroupName: "", ratesByItemNumber: {} };
+        const agencyModel = buildOrderAgencySheet({
+          items: proposal.items,
+          region,
+          ratesByItemNumber: ratesResponse.ratesByItemNumber,
+        });
+        const agencyPdfFile = await generateOrderAgencySheetPdfFile({
+          model: agencyModel,
+          details: mergedDetails,
+          priceListLabel: proposal.priceListLabel,
+          proposalNumber: proposal.proposalNumber,
+          revisionNumber: proposal.revisionId,
+          salesGroup,
+          salesGroupName: ratesResponse.salesGroupName || "",
+          fileName: agencySheetFileName,
+        });
+        await uploadProposalAttachment(proposal.id, agencyPdfFile, uploadedBy);
+      }
 
       const updated = await updateProposal(proposal.id, {
         status: "accepted",
@@ -285,6 +323,7 @@ export function FinalizeAcceptDialog({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
                 <span>
                   <strong className="text-foreground">Will attach:</strong> {acceptedFileName}
+                  {isAgent ? ` + ${agencySheetFileName}` : ""}
                   {poFiles.length > 0 ? ` + ${poFiles.map((f) => f.name).join(", ")}` : ""}
                 </span>
                 <span>·</span>

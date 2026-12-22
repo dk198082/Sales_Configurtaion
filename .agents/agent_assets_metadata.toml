@@ -5,42 +5,42 @@ generated = []
 id = "Ddd1tMtqnQsKHWoq0ARto"
 uri = "file://docs/technical-documentation.html"
 type = "html"
-title = "Sales Configurator — Technical Documentation"
-description = "Complete database schema reference (operational tables, Azure CRM/D365FO views, JSON contracts), form-to-table usage matrix, end-to-end functional flows, and REST API reference."
+title = "Sales Configurator — Technical Documentation (Updated Dec 21, 2026)"
+description = "Complete technical reference covering Entra ID + Admin Console RBAC, Azure Blob Storage, ETO App integration, Sales Group commissions, Order Agency Sheet, updated schemas, flows, and REST API endpoints."
 logical_id = "f620e3f5-a1ae-461a-ab28-17d70971b0ba"
-content_hash = "sha256:575c3fdf8e2ef4614123a87bd79e25e7cfdae67cae897c5cbb85bdd26cd09bea"
-size = 63621
-mtime_ms = 1797489368593
-storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/f620e3f5-a1ae-461a-ab28-17d70971b0ba/5f085f01-e726-48f5-989b-602adbb0d5aa"
-storage_version_token = "1797489369233758"
+content_hash = "sha256:5d8af46eb65f9b212654bea969bcc754fdfb14aa9f9ee4a27448a6011d5b483b"
+size = 51150
+mtime_ms = 1797846324043
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/f620e3f5-a1ae-461a-ab28-17d70971b0ba/49acb691-0bcd-4405-ab80-b3ddd6f359b9"
+storage_version_token = "1797846335536837"
 content_type = "text/html"
 
 [[outputs]]
 id = "VcE1agGlGoYJixysGiYKu"
 uri = "file://docs/functional-guide-with-screens.html"
 type = "html"
-title = "Sales Configurator — Complete Functional Guide (With Screens)"
-description = "Self-contained, print-ready step-by-step functional walkthrough with 9 embedded screenshots covering Home, Opportunities, Guided Configurator, Proposals, Proposal Detail lifecycle, Product Database, Part Detail, Templates, and Software Packages."
+title = "Sales Configurator — Functional Guide (Updated Dec 21, 2026)"
+description = "Complete functional guide with embedded screenshots covering Entra ID sign-in, Home ETO KPIs, ETO Requests, Sales Group, Agent/Distributor pricing, Order Agency Sheet, and Send Email / Finalize attachment rules."
 logical_id = "1f678ed2-56bf-4e36-8c27-0083c25ffbf0"
-content_hash = "sha256:9299e5360b529ce7157ecf3a562098791991255e9f416819c955dbf976fcd7a0"
-size = 921188
-mtime_ms = 1797489717213
-storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/1f678ed2-56bf-4e36-8c27-0083c25ffbf0/fb682490-5f94-4950-9ffe-755143fca8ea"
-storage_version_token = "1797489717994415"
+content_hash = "sha256:5a1b1e6840dc71011e3f6e8b76298a08e1288af24efc8f85f496c28dc67a4d67"
+size = 924654
+mtime_ms = 1797846324275
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/1f678ed2-56bf-4e36-8c27-0083c25ffbf0/6b137578-68fe-4306-84b9-e96832a08d5a"
+storage_version_token = "1797846334973751"
 content_type = "text/html"
 
 [[outputs]]
 id = "ybtgyJzGHFr07bE_jpdar"
 uri = "file://docs/Sales-Configurator-Data-Model.pdf"
 type = "pdf"
-title = "Sales Configurator — Data Model (PDF)"
-description = "7-page PDF Data Model including a landscape vector Entity-Relationship Diagram, complete physical data dictionary for all 14 operational PostgreSQL tables, external read-only CRM/D365FO views & functions, and JSON payload contracts."
+title = "Sales Configurator — Application Data Model (Updated Dec 21, 2026)"
+description = "Updated PostgreSQL & Azure Blob Storage data model including app.user_sessions, crm.quote_salesordernotes, d365fo.vw_quote_salesgroup_commission_details, d365fo.vw_sales_users, crm.account.emailaddress1, and updated JSON contracts."
 logical_id = "d02b3850-759c-4823-b0f5-57fb563da42b"
-content_hash = "sha256:a76bcf0ace37e5a4c43b43576ffbd4b644753a47c9f3c1b6d15c45aa39a2d018"
-size = 112840
-mtime_ms = 1797492478956
-storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/d02b3850-759c-4823-b0f5-57fb563da42b/943c6691-4828-4bcf-b6b9-a57c386e5ee4"
-storage_version_token = "1797492487710647"
+content_hash = "sha256:fbf5dccbc9364ee5756df9d44ae78bdf43acf518e778879d6e13bd008fdbe2f7"
+size = 13213
+mtime_ms = 1797846324339
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/d02b3850-759c-4823-b0f5-57fb563da42b/c1004b7c-1abe-40f3-9d01-50dac45bdbb2"
+storage_version_token = "1797846336101446"
 content_type = "application/pdf"
 
 [[outputs]]

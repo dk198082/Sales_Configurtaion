@@ -155,8 +155,38 @@
 .qd-ct-body { margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--qd-fern); font-size: 8.8pt; line-height: 1.5; color: var(--qd-ink); }
 .qd-ct-body p { overflow-wrap: anywhere; }
 
-/* Standard Terms & Warranty page at end of proposal */
-.qd-standard-terms-page { margin-top: 28px; padding-top: 24px; border-top: 2px dashed var(--qd-line); break-before: page; page-break-before: always; }
+/* Standard Terms & Warranty, Bank Details, and Letter of Credit pages at end of proposal */
+.qd-standard-terms-page,
+.qd-bank-page,
+.qd-lc-page {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 2px dashed var(--qd-rule);
+  break-before: page;
+  page-break-before: always;
+}
+.qd-bank-meta,
+.qd-lc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--qd-rule);
+  background: #f6f9f7;
+  font-size: 8.6pt;
+  color: var(--qd-ink);
+}
+.qd-bank-card,
+.qd-lc-card {
+  padding: 16px 18px;
+  border: 1px solid var(--qd-rule);
+  border-left: 3px solid var(--qd-evergreen);
+  background: #ffffff;
+  font-size: 9pt;
+  line-height: 1.55;
+  color: var(--qd-ink);
+}
 .qd-std-block { margin-bottom: 12px; break-inside: avoid; }
 .qd-std-block h3 { margin: 0 0 4px; font-size: 9.8pt; font-weight: 700; color: #000; }
 .qd-std-block p { margin: 0 0 4px; font-size: 8.6pt; line-height: 1.45; color: #111; }
@@ -182,6 +212,6 @@
   .qd-toolbar, .qd-hint { display: none !important; }
   .qd-scroll { overflow: visible; padding: 0; }
   .qd-sheet { width: auto; box-shadow: none; padding: 0; min-height: 0; }
-  .qd-commercial-page, .qd-standard-terms-page { margin-top: 0; padding-top: 0; border-top: 0; }
+  .qd-commercial-page, .qd-standard-terms-page, .qd-bank-page, .qd-lc-page { margin-top: 0; padding-top: 0; border-top: 0; }
   .qd-footer { display: none; }
 }

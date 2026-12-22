@@ -428,10 +428,11 @@ router.get("/opportunities/contacts", async (req, res) => {
     let resolvedAccountId: string | null = null;
     let resolvedAccountName: string | null = null;
     let accountTelephone1: string | null = null;
+    let accountEmail: string | null = null;
 
     if (accountId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId)) {
-      const acc = await crmPool.query<{ accountid: string; name: string | null; telephone1: string | null }>(
-        `select accountid::text as accountid, nullif(trim(name), '') as name, nullif(trim(telephone1), '') as telephone1
+      const acc = await crmPool.query<{ accountid: string; name: string | null; telephone1: string | null; emailaddress1: string | null }>(
+        `select accountid::text as accountid, nullif(trim(name), '') as name, nullif(trim(telephone1), '') as telephone1, nullif(trim(emailaddress1), '') as emailaddress1
          from "crm"."account" where accountid = $1::uuid limit 1`,
         [accountId],
       );
@@ -439,12 +440,13 @@ router.get("/opportunities/contacts", async (req, res) => {
         resolvedAccountId = acc.rows[0].accountid;
         resolvedAccountName = acc.rows[0].name;
         accountTelephone1 = acc.rows[0].telephone1;
+        accountEmail = acc.rows[0].emailaddress1;
       } else {
         resolvedAccountId = accountId;
       }
     } else if (accountName) {
-      const acc = await crmPool.query<{ accountid: string; name: string | null; telephone1: string | null }>(
-        `select accountid::text as accountid, nullif(trim(name), '') as name, nullif(trim(telephone1), '') as telephone1
+      const acc = await crmPool.query<{ accountid: string; name: string | null; telephone1: string | null; emailaddress1: string | null }>(
+        `select accountid::text as accountid, nullif(trim(name), '') as name, nullif(trim(telephone1), '') as telephone1, nullif(trim(emailaddress1), '') as emailaddress1
          from "crm"."account"
          where lower(trim(name)) = lower(trim($1))
          order by coalesce(statecode, 0) asc
@@ -455,11 +457,12 @@ router.get("/opportunities/contacts", async (req, res) => {
         resolvedAccountId = acc.rows[0].accountid;
         resolvedAccountName = acc.rows[0].name;
         accountTelephone1 = acc.rows[0].telephone1;
+        accountEmail = acc.rows[0].emailaddress1;
       }
     }
 
     if (!resolvedAccountId) {
-      res.json({ accountId: null, accountName: accountName || null, accountTelephone1: null, contacts: [] });
+      res.json({ accountId: null, accountName: accountName || null, accountTelephone1: null, accountEmail: null, contacts: [] });
       return;
     }
 
@@ -499,6 +502,7 @@ router.get("/opportunities/contacts", async (req, res) => {
       accountId: resolvedAccountId,
       accountName: resolvedAccountName,
       accountTelephone1,
+      accountEmail,
       contacts,
     });
   } catch (error) {

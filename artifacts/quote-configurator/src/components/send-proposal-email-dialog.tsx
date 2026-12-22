@@ -1,7 +1,14 @@
-import { useState, type FormEvent } from "react";
-import { AlertTriangle, FileText, Info, Mail, Paperclip, Send } from "lucide-react";
-import { sendProposalEmail, type ProposalDetail } from "@/lib/proposals-api";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { AlertTriangle, FileSpreadsheet, FileText, Info, Mail, Paperclip, Send } from "lucide-react";
+import {
+  sendProposalEmail,
+  type ProposalDetail,
+  type SendProposalEmailResponse,
+} from "@/lib/proposals-api";
+import type { AccountContact } from "@/lib/opportunities-api";
 import type { QuoteDocumentDetails } from "@/lib/quote-document";
+import { acceptedProposalPdfFileName, orderAgencySheetPdfFileName } from "@/lib/quote-document-pdf";
+import { isAgentSellingEntity, resolveDefaultRecipientEmail } from "@/lib/proposal-email-helpers";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -23,14 +30,22 @@ function parseEmails(raw: string): string[] {
   return list;
 }
 
-function buildDefaultBody(proposal: ProposalDetail, details: QuoteDocumentDetails, senderName: string | null): string {
+function buildDefaultBody(
+  proposal: ProposalDetail,
+  details: QuoteDocumentDetails,
+  senderName: string | null,
+  includeAgencySheet: boolean,
+): string {
   const greeting = details.contactName.trim() ? `Hello ${details.contactName.trim()},` : "Hello,";
   const signoff = senderName?.trim() || details.preparedBy.trim() || "Tinius Olsen Sales Team";
   const validLine = details.validUntil.trim() ? `\nThis proposal is valid until ${details.validUntil.trim()}.` : "";
+  const docSummary = includeAgencySheet
+    ? `Tinius Olsen Proposal ${proposal.proposalNumber} (Rev ${proposal.revisionId}) and the Order Agency Sheet prepared for ${details.customerCompany}`
+    : `Tinius Olsen Proposal ${proposal.proposalNumber} (Rev ${proposal.revisionId}) prepared for ${details.customerCompany}`;
   return [
     greeting,
     "",
-    `Please find attached Tinius Olsen Proposal ${proposal.proposalNumber} (Rev ${proposal.revisionId}) prepared for ${details.customerCompany}.${validLine}`,
+    `Please find attached ${docSummary}.${validLine}`,
     "",
     "Please let me know if you have any questions or would like to review any details.",
     "",
@@ -44,24 +59,81 @@ export function SendProposalEmailDialog({
   proposal,
   details,
   senderName,
+  senderEmail,
+  accountEmail,
+  accountContacts,
   onClose,
   onSent,
 }: {
   proposal: ProposalDetail;
   details: QuoteDocumentDetails;
   senderName: string | null;
+  senderEmail: string | null;
+  accountEmail?: string | null;
+  accountContacts?: AccountContact[];
   onClose: () => void;
-  onSent: (updated: ProposalDetail, recipientCount: number) => void;
+  onSent: (updated: ProposalDetail, email: SendProposalEmailResponse["email"]) => void;
 }) {
-  const [toInput, setToInput] = useState(details.contactEmail.trim());
-  const [ccInput, setCcInput] = useState(details.preparedByEmail.trim());
+  const isAgent = isAgentSellingEntity(details.sellingEntity);
+  const isFinalized = proposal.status === "accepted";
+  const canAttachAgencySheet = isAgent && isFinalized;
+
+  const proposalReportFileName = isFinalized
+    ? acceptedProposalPdfFileName(proposal.proposalNumber, proposal.revisionId)
+    : `${proposal.proposalNumber}-Rev${proposal.revisionId}.pdf`;
+  const agencySheetFileName = orderAgencySheetPdfFileName(proposal.proposalNumber, proposal.revisionId);
+
+  const resolvedRecipient = useMemo(
+    () =>
+      resolveDefaultRecipientEmail({
+        contactEmail: details.contactEmail,
+        contactName: details.contactName,
+        accountContacts,
+        accountEmail,
+      }),
+    [details.contactEmail, details.contactName, accountContacts, accountEmail],
+  );
+
+  const [toInput, setToInput] = useState(resolvedRecipient.email);
+  const userEditedToRef = useRef(false);
+  useEffect(() => {
+    if (!userEditedToRef.current && !toInput.trim() && resolvedRecipient.email) {
+      setToInput(resolvedRecipient.email);
+    }
+  }, [resolvedRecipient.email, toInput]);
+
+  const [ccInput, setCcInput] = useState(() => {
+    const prep = details.preparedByEmail.trim();
+    if (!prep) return "";
+    if (senderEmail && prep.toLowerCase() === senderEmail.trim().toLowerCase()) return "";
+    return prep;
+  });
   const [subject, setSubject] = useState(
     `Tinius Olsen Proposal ${proposal.proposalNumber} (Rev ${proposal.revisionId}) — ${details.customerCompany}`,
   );
-  const [body, setBody] = useState(() => buildDefaultBody(proposal, details, senderName));
+  const [body, setBody] = useState(() =>
+    buildDefaultBody(proposal, details, senderName, canAttachAgencySheet),
+  );
   const [includeProposalPdf, setIncludeProposalPdf] = useState(true);
+  const [includeOrderAgencySheet, setIncludeOrderAgencySheet] = useState(canAttachAgencySheet);
+
+  // Filter out duplicate uploaded copies of the auto-generated Proposal PDF / Order Agency Sheet PDF,
+  // and hide any Order Agency Sheet upload when selling entity is not Agent or proposal is not finalized.
+  const extraAttachments = useMemo(() => {
+    const generatedNames = new Set([
+      proposalReportFileName.toLowerCase(),
+      agencySheetFileName.toLowerCase(),
+    ]);
+    return proposal.attachments.filter((att) => {
+      const lower = att.fileName.trim().toLowerCase();
+      if (generatedNames.has(lower)) return false;
+      if (!canAttachAgencySheet && /order-agency-sheet/i.test(lower)) return false;
+      return true;
+    });
+  }, [proposal.attachments, proposalReportFileName, agencySheetFileName, canAttachAgencySheet]);
+
   const [selectedAttachmentIds, setSelectedAttachmentIds] = useState<number[]>(() =>
-    proposal.attachments.map((att) => att.id),
+    extraAttachments.map((att) => att.id),
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,21 +177,32 @@ export function SendProposalEmailDialog({
     setError(null);
     try {
       const result = await sendProposalEmail(proposal.id, {
+        from: senderEmail?.trim() || null,
         to,
         cc,
         subject: subject.trim(),
         body: body.trim(),
         includeProposalPdf,
-        attachmentIds: selectedAttachmentIds,
+        includeOrderAgencySheet: canAttachAgencySheet ? includeOrderAgencySheet : false,
+        attachmentIds: selectedAttachmentIds.filter((id) => extraAttachments.some((a) => a.id === id)),
         sentBy: senderName ?? details.preparedBy ?? null,
       });
-      onSent(result.proposal, to.length);
+      onSent(result.proposal, result.email);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send proposal email.");
     } finally {
       setSubmitting(false);
     }
   }
+
+  const recipientHint =
+    resolvedRecipient.source === "proposal-contact"
+      ? "Auto-populated from the contact on this proposal."
+      : resolvedRecipient.source === "account-contact"
+        ? "Auto-populated from the matching account contact."
+        : resolvedRecipient.source === "account"
+          ? "Auto-populated from the account email."
+          : "No email found on the contact or account — enter recipient email address(es).";
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !submitting) onClose(); }}>
@@ -131,6 +214,7 @@ export function SendProposalEmailDialog({
           </DialogTitle>
           <DialogDescription>
             {proposal.proposalNumber} · Rev {proposal.revisionId} · {details.customerCompany}
+            {details.sellingEntity ? ` · ${details.sellingEntity}` : ""}
           </DialogDescription>
         </DialogHeader>
 
@@ -140,7 +224,12 @@ export function SendProposalEmailDialog({
         >
           <Info aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
           <span>
-            <strong>Test mode:</strong> No live email provider is connected yet. Clicking <strong>Send Email</strong> simulates delivery and updates the Proposal status from <strong>Draft</strong> to <strong>Active</strong>.
+            <strong>Test mode:</strong> No live email provider is connected yet. Clicking <strong>Send Email</strong> simulates delivery
+            {proposal.status === "draft" ? (
+              <> and updates the Proposal status from <strong>Draft</strong> to <strong>Active</strong>.</>
+            ) : (
+              <> and records the test email on this proposal.</>
+            )}
           </span>
         </div>
 
@@ -152,6 +241,20 @@ export function SendProposalEmailDialog({
         )}
 
         <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-3.5">
+          <div>
+            <label htmlFor="send-email-from" className="mb-1 block text-xs font-medium">
+              From (Signed-in user)
+            </label>
+            <input
+              id="send-email-from"
+              data-testid="input-send-email-from"
+              type="text"
+              readOnly
+              value={senderEmail?.trim() || "Signed-in user email not available"}
+              className={`${inputClass} bg-muted/40 text-muted-foreground`}
+            />
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="send-email-to" className="mb-1 block text-xs font-medium">
@@ -164,9 +267,14 @@ export function SendProposalEmailDialog({
                 autoComplete="off"
                 placeholder="customer@example.com"
                 value={toInput}
-                onChange={(e) => { setToInput(e.target.value); setError(null); }}
+                onChange={(e) => {
+                  userEditedToRef.current = true;
+                  setToInput(e.target.value);
+                  setError(null);
+                }}
                 className={inputClass}
               />
+              <p className="mt-1 text-[11px] text-muted-foreground">{recipientHint}</p>
             </div>
             <div>
               <label htmlFor="send-email-cc" className="mb-1 block text-xs font-medium">CC (optional)</label>
@@ -204,7 +312,7 @@ export function SendProposalEmailDialog({
             <textarea
               id="send-email-body"
               data-testid="input-send-email-body"
-              rows={7}
+              rows={6}
               value={body}
               onChange={(e) => { setBody(e.target.value); setError(null); }}
               className={inputClass}
@@ -225,10 +333,34 @@ export function SendProposalEmailDialog({
                 className="h-3.5 w-3.5 rounded border-input"
               />
               <FileText aria-hidden="true" className="h-3.5 w-3.5 text-primary" />
-              <span>{proposal.proposalNumber}-Rev{proposal.revisionId}.pdf</span>
-              <span className="text-[11px] text-muted-foreground">(Proposal document)</span>
+              <span>{proposalReportFileName}</span>
+              <span className="text-[11px] text-muted-foreground">(Proposal report)</span>
             </label>
-            {proposal.attachments.map((att) => (
+            {canAttachAgencySheet && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  checked={includeOrderAgencySheet}
+                  onChange={(e) => setIncludeOrderAgencySheet(e.target.checked)}
+                  data-testid="checkbox-send-email-agency-sheet"
+                  className="h-3.5 w-3.5 rounded border-input"
+                />
+                <FileSpreadsheet aria-hidden="true" className="h-3.5 w-3.5 text-primary" />
+                <span>{agencySheetFileName}</span>
+                <span className="text-[11px] text-muted-foreground">(Order Agency Sheet — Agent finalized)</span>
+              </label>
+            )}
+            {isAgent && !isFinalized && (
+              <p className="text-[11px] text-muted-foreground">
+                Selling Entity is <strong>Agent</strong>: only the Proposal report is attached now. Once this proposal is activated and finalized, both the Proposal report and the Order Agency Sheet will be attached.
+              </p>
+            )}
+            {!isAgent && (
+              <p className="text-[11px] text-muted-foreground">
+                Selling Entity is not Agent: only the Proposal report is attached.
+              </p>
+            )}
+            {extraAttachments.map((att) => (
               <label key={att.id} className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
                 <input
                   type="checkbox"

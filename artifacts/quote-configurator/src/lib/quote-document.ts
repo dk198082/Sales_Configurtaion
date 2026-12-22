@@ -296,12 +296,13 @@ export const LETTER_OF_CREDIT_OPTIONS = [
 export function isLcPaymentTerm(paymentTerms: string | number | null | undefined): boolean {
   const norm = String(paymentTerms ?? "").trim();
   if (!norm) return false;
-  return /^(l\/?c|letter\s+of\s+credit)\b/i.test(norm) || /\bL\/?C\b/i.test(norm);
+  return /\b(l\.?\/?c\.?(?:\d+)?|letter\s+of\s+credit)\b/i.test(norm);
 }
 
 export function letterOfCreditFromPaymentAndUsUkIn(
   paymentTerms: string | number | null | undefined,
   usukin: string | number | null | undefined,
+  currency?: string | null,
 ): string {
   if (!isLcPaymentTerm(paymentTerms)) return DEFAULT_LETTER_OF_CREDIT;
   const norm = String(usukin ?? "").trim().toUpperCase();
@@ -313,7 +314,80 @@ export function letterOfCreditFromPaymentAndUsUkIn(
     IN: "Letter of Credit methods for TO India",
     TOIN: "Letter of Credit methods for TO India",
   };
-  return map[norm] ?? DEFAULT_LETTER_OF_CREDIT;
+  if (map[norm]) return map[norm];
+
+  // Fallback by proposal currency when usukin / company code is not set
+  const cur = String(currency ?? "").trim().toUpperCase();
+  if (cur === "GBP" || cur === "EUR") return "Letter of Credit methods for TO Ltd";
+  if (cur === "INR") return "Letter of Credit methods for TO India";
+  if (cur === "USD") return "Letter of Credit methods for TO TMC";
+  return DEFAULT_LETTER_OF_CREDIT;
+}
+
+function currencyDisplayName(currency: string): string {
+  switch (currency.trim().toUpperCase()) {
+    case "USD":
+      return "US Dollars (USD)";
+    case "GBP":
+      return "Pound Sterling (GBP)";
+    case "EUR":
+      return "Euros (EUR)";
+    case "INR":
+      return "Indian Rupees (INR)";
+    case "CNY":
+      return "Chinese Yuan (CNY)";
+    default:
+      return currency.trim().toUpperCase();
+  }
+}
+
+/**
+ * Resolves the Letter of Credit procedure title and currency-adjusted body for the Proposal Report.
+ * Triggers when Payment Terms is LC (auto-resolving from usukin + currency), or when an explicit
+ * non-"None" Letter of Credit option is selected.
+ */
+export function resolveLetterOfCreditForReport(params: {
+  letterOfCredit?: string | null;
+  paymentTerms?: string | null;
+  usukin?: string | null;
+  currency?: string | null;
+}): { option: string; body: string; currency: string | null } | null {
+  const explicit = (params.letterOfCredit ?? "").trim();
+  const cur = (params.currency ?? "").trim().toUpperCase() || null;
+
+  let option = "";
+  if (explicit && explicit !== DEFAULT_LETTER_OF_CREDIT && LETTER_OF_CREDIT_DETAILS[explicit]) {
+    option = explicit;
+  } else if (isLcPaymentTerm(params.paymentTerms)) {
+    const resolved = letterOfCreditFromPaymentAndUsUkIn(params.paymentTerms, params.usukin, cur);
+    if (resolved !== DEFAULT_LETTER_OF_CREDIT && LETTER_OF_CREDIT_DETAILS[resolved]) {
+      option = resolved;
+    }
+  }
+
+  if (!option) return null;
+  let body = LETTER_OF_CREDIT_DETAILS[option] ?? "";
+  if (cur) {
+    const curLabel = currencyDisplayName(cur);
+    if (option === "Letter of Credit methods for TO Ltd") {
+      body = body.replace(
+        "All payments to be made in Sterling",
+        `All payments to be made in ${curLabel}`,
+      );
+    } else if (option === "Letter of Credit methods for TO TMC") {
+      body = body.replace(
+        "The credit is to be payable in US dollars in the amount shown as the total in the quote.",
+        `The credit is to be payable in ${curLabel} in the amount shown as the total in the quote.`,
+      );
+    } else if (option === "Letter of Credit methods for TO India") {
+      body = body.replace(
+        "CURRENCY: Pound Sterling",
+        `CURRENCY: ${curLabel}`,
+      );
+    }
+  }
+
+  return { option, body, currency: cur };
 }
 
 export const LETTER_OF_CREDIT_DETAILS: Record<string, string> = {

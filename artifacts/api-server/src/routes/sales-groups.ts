@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import ExcelJS from "exceljs";
 import { getAzureCrmPool, pool } from "@workspace/db";
+import { getCatalog } from "../lib/catalog-store";
 
 const router: IRouter = Router();
 
@@ -96,6 +97,69 @@ function buildWhereClause(search: string, columnFiltersRaw: string): { whereSql:
   const whereSql = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   return { whereSql, params };
 }
+
+/** Batch lookup of item commission groups + Sales Group discount % for the Order Agency Sheet report. */
+router.post("/sales-groups/agency-sheet-rates", async (req, res, next) => {
+  try {
+    const body = (req.body ?? {}) as { salesGroup?: unknown; itemNumbers?: unknown };
+    const salesGroup = typeof body.salesGroup === "string" ? body.salesGroup.trim() : "";
+    const rawItems = Array.isArray(body.itemNumbers) ? body.itemNumbers : [];
+    const itemNumbers = [...new Set(rawItems.filter((v): v is string => typeof v === "string" && v.trim().length > 0).map((v) => v.trim()))];
+
+    const catalog = await getCatalog();
+    const partCommGroupByItem = new Map<string, string | null>();
+    for (const part of catalog.parts) {
+      if (itemNumbers.includes(part.itemNumber)) {
+        partCommGroupByItem.set(part.itemNumber, part.itemCommGroup ?? null);
+      }
+    }
+
+    let sgRows: ReturnType<typeof serializeRow>[] = [];
+    if (salesGroup) {
+      const crmPool = getAzureCrmPool() ?? pool;
+      const result = await crmPool.query<RawRow>(
+        `SELECT salesgroup, salesgroupname, commissiongroup, commissiongroupname, discount
+           FROM ${VIEW_NAME}
+          WHERE LOWER(TRIM(COALESCE(salesgroup, ''))) = LOWER($1)
+          ORDER BY commissiongroup`,
+        [salesGroup],
+      );
+      sgRows = result.rows.map(serializeRow);
+    }
+
+    const salesGroupName = sgRows.find((r) => r.salesgroupname)?.salesgroupname ?? "";
+    const ratesByItemNumber: Record<
+      string,
+      { itemCommGroup: string | null; commissionGroup: string | null; commissionGroupName: string | null; discountPercent: number }
+    > = {};
+
+    for (const itemNumber of itemNumbers) {
+      const itemCommGroup = partCommGroupByItem.get(itemNumber) ?? null;
+      const needle = (itemCommGroup ?? "").trim().toLowerCase();
+      const match = needle
+        ? sgRows.find(
+            (r) =>
+              r.commissiongroup.trim().toLowerCase() === needle ||
+              r.commissiongroupname.trim().toLowerCase() === needle,
+          )
+        : undefined;
+      ratesByItemNumber[itemNumber] = {
+        itemCommGroup,
+        commissionGroup: match?.commissiongroup ?? null,
+        commissionGroupName: match?.commissiongroupname ?? null,
+        discountPercent: match ? match.discount : 0,
+      };
+    }
+
+    res.json({
+      salesGroup,
+      salesGroupName,
+      ratesByItemNumber,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 /** Look up all commission rows for a single Sales Group (used by Agent / Distributor pricing). */
 router.get("/sales-groups/by-sales-group", async (req, res, next) => {

@@ -54,6 +54,37 @@ export async function getSalesGroupFilters(): Promise<SalesGroupFilters> {
   return readJson(await fetch(`${apiBase()}/filters`), "Could not load Sales Group filters.");
 }
 
+export type AgencySheetRate = {
+  itemCommGroup: string | null;
+  commissionGroup: string | null;
+  commissionGroupName: string | null;
+  discountPercent: number;
+};
+
+export type AgencySheetRatesResponse = {
+  salesGroup: string;
+  salesGroupName: string;
+  ratesByItemNumber: Record<string, AgencySheetRate>;
+};
+
+export async function fetchAgencySheetRates(
+  salesGroup: string,
+  itemNumbers: string[],
+): Promise<AgencySheetRatesResponse> {
+  const uniqueItems = [...new Set(itemNumbers.filter((n) => n.trim().length > 0))];
+  if (uniqueItems.length === 0) {
+    return { salesGroup: salesGroup.trim(), salesGroupName: "", ratesByItemNumber: {} };
+  }
+  return readJson(
+    await fetch(`${apiBase()}/agency-sheet-rates`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ salesGroup: salesGroup.trim(), itemNumbers: uniqueItems }),
+    }),
+    "Could not load Order Agency Sheet commission rates.",
+  );
+}
+
 export async function getSalesGroupsByCode(
   salesGroup: string,
 ): Promise<{ salesGroup: string; items: SalesGroupCommissionRow[] }> {

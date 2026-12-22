@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearch } from "wouter";
-import { Plus } from "lucide-react";
+import { FileSpreadsheet, Plus } from "lucide-react";
 import { useQuoteDraft } from "@/hooks/quote-draft-context";
 import { isTemplateQuote } from "@/lib/quote-flow";
 import type { PriceListId } from "@/lib/quote-items";
@@ -11,6 +11,7 @@ import { QuoteSaveTemplate } from "@/components/quote-save-template";
 import { QuoteManualLines } from "@/components/quote-manual-lines";
 import { QuoteReviewTotals } from "@/components/quote-review-totals";
 import { QuoteDocumentGenerator } from "@/components/quote-document-generator";
+import { OrderAgencySheetViewer } from "@/components/order-agency-sheet";
 
 export function QuoteReviewStep({ priceList, priceListId, storageError, step, backHref, quoteType }: {
   priceList: string;
@@ -24,6 +25,7 @@ export function QuoteReviewStep({ priceList, priceListId, storageError, step, ba
   const locationSearch = useSearch();
   const focusItem = new URLSearchParams(locationSearch).get("item");
   const [addLineOpen, setAddLineOpen] = useState(!!focusItem);
+  const [agencySheetOpen, setAgencySheetOpen] = useState(false);
   const [proposalNumber, setProposalNumber] = useState(() => readActiveDraftDetails(priceListId).quoteNumber.trim());
   useEffect(() => {
     if (focusItem) setAddLineOpen(true);
@@ -60,7 +62,18 @@ export function QuoteReviewStep({ priceList, priceListId, storageError, step, ba
           </button>
           <QuoteSaveTemplate items={quote.items} mode="button" />
           {!isTemplateQuote(flow) && (
-            <QuoteDocumentGenerator items={quote.items} layout={quote.reviewLayout} priceListId={priceListId} priceListLabel={priceList} quoteType={quoteType} />
+            <>
+              <button
+                type="button"
+                disabled={!quote.items.length}
+                onClick={() => setAgencySheetOpen(true)}
+                data-testid="button-review-order-agency-sheet"
+                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-sm border border-border bg-card px-4 text-sm font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <FileSpreadsheet aria-hidden="true" className="h-4 w-4" /> Order Agency Sheet
+              </button>
+              <QuoteDocumentGenerator items={quote.items} layout={quote.reviewLayout} priceListId={priceListId} priceListLabel={priceList} quoteType={quoteType} />
+            </>
           )}
         </>
       }
@@ -72,6 +85,17 @@ export function QuoteReviewStep({ priceList, priceListId, storageError, step, ba
       <QuoteReviewTotals items={quote.items} priceListId={priceListId} />
       {isTemplateQuote(flow) && (
         <p data-testid="status-template-flow-end" className="mt-6 text-sm text-muted-foreground">Use Save as Template at the top right to save this template to Template Proposals.</p>
+      )}
+      {agencySheetOpen && (
+        <OrderAgencySheetViewer
+          open={agencySheetOpen}
+          onClose={() => setAgencySheetOpen(false)}
+          items={quote.items}
+          priceListId={priceListId}
+          priceListLabel={priceList}
+          details={readActiveDraftDetails(priceListId)}
+          proposalNumber={proposalNumber}
+        />
       )}
     </QuoteStepLayout>
   );

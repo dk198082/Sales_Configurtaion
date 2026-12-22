@@ -262,11 +262,13 @@ export async function updateProposalStatus(id: number, status: ProposalStatus): 
 }
 
 export type SendProposalEmailInput = {
+  from?: string | null;
   to: string[];
   cc?: string[];
   subject: string;
   body: string;
   includeProposalPdf?: boolean;
+  includeOrderAgencySheet?: boolean;
   attachmentIds?: number[];
   sentBy?: string | null;
 };
@@ -277,9 +279,11 @@ export type SendProposalEmailResponse = {
     mode: "simulated" | "live";
     messageId: string;
     sentAt: string;
+    from: string | null;
     to: string[];
     cc: string[];
     subject: string;
+    attachmentNames: string[];
   };
 };
 

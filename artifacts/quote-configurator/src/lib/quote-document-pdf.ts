@@ -3,9 +3,11 @@ import { createRoot } from "react-dom/client";
 import html2canvas from "html2canvas-pro";
 import { jsPDF } from "jspdf";
 import { QuoteDocument } from "@/components/quote-document";
+import { OrderAgencySheetDocument } from "@/components/order-agency-sheet";
 import { fetchPrimaryPartImages } from "@/lib/part-images";
 import { fetchPartCommercialTexts } from "@/lib/part-commercial-text";
 import type { QuoteDocumentDetails, QuoteDocumentModel } from "@/lib/quote-document";
+import type { OrderAgencySheetModel } from "@/lib/order-agency-sheet";
 
 function waitForFrames(): Promise<void> {
   return new Promise((resolve) => {
@@ -88,6 +90,11 @@ export function acceptedProposalPdfFileName(proposalNumber: string, revisionId: 
   return `${clean}-Rev${revisionId}-ACCEPTED.pdf`;
 }
 
+export function orderAgencySheetPdfFileName(proposalNumber: string, revisionId: number): string {
+  const clean = proposalNumber.trim().replace(/[\\/:*?"<>|\s]+/g, "-") || "Proposal";
+  return `${clean}-Rev${revisionId}-Order-Agency-Sheet.pdf`;
+}
+
 export async function generateProposalPdfFile({
   model,
   details,
@@ -147,12 +154,13 @@ export async function generateProposalPdfFile({
     const pageWidthMm = pdf.internal.pageSize.getWidth();
     const pageHeightMm = pdf.internal.pageSize.getHeight();
 
-    const commercialPage = sheet.querySelector<HTMLElement>(".qd-commercial-page");
+    const pageBreakSections = Array.from(sheet.querySelectorAll<HTMLElement>(".qd-page-break-section"));
     let firstSection = true;
 
-    if (commercialPage) {
-      const prevDisplay = commercialPage.style.display;
-      commercialPage.style.display = "none";
+    if (pageBreakSections.length > 0) {
+      const prevDisplays = pageBreakSections.map((sec) => sec.style.display);
+      pageBreakSections.forEach((sec) => { sec.style.display = "none"; });
+
       const mainCanvas = await html2canvas(sheet, {
         scale: 2,
         useCORS: true,
@@ -161,27 +169,33 @@ export async function generateProposalPdfFile({
       });
       firstSection = appendCanvasPages(pdf, mainCanvas, pageWidthMm, pageHeightMm, firstSection);
 
-      // Capture Commercial Text starting cleanly on its own PDF page with matching margins.
-      commercialPage.style.display = prevDisplay;
-      const commercialHost = document.createElement("div");
-      commercialHost.className = sheet.className;
-      commercialHost.style.boxShadow = "none";
-      commercialHost.style.minHeight = "auto";
-      const commercialClone = commercialPage.cloneNode(true) as HTMLElement;
-      commercialClone.style.marginTop = "0";
-      commercialClone.style.paddingTop = "0";
-      commercialClone.style.borderTop = "none";
-      commercialHost.appendChild(commercialClone);
-      host.appendChild(commercialHost);
-      await waitForFrames();
+      // Capture each dedicated page-break section (Commercial Text, Terms & Warranty, Bank Details, Letter of Credit)
+      // starting cleanly on its own PDF page with matching margins.
+      for (let idx = 0; idx < pageBreakSections.length; idx++) {
+        const sec = pageBreakSections[idx]!;
+        sec.style.display = prevDisplays[idx]!;
 
-      const commercialCanvas = await html2canvas(commercialHost, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: "#ffffff",
-        logging: false,
-      });
-      appendCanvasPages(pdf, commercialCanvas, pageWidthMm, pageHeightMm, firstSection);
+        const sectionHost = document.createElement("div");
+        sectionHost.className = sheet.className;
+        sectionHost.style.boxShadow = "none";
+        sectionHost.style.minHeight = "auto";
+        const clone = sec.cloneNode(true) as HTMLElement;
+        clone.style.marginTop = "0";
+        clone.style.paddingTop = "0";
+        clone.style.borderTop = "none";
+        sectionHost.appendChild(clone);
+        host.appendChild(sectionHost);
+        await waitForFrames();
+
+        const sectionCanvas = await html2canvas(sectionHost, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: "#ffffff",
+          logging: false,
+        });
+        firstSection = appendCanvasPages(pdf, sectionCanvas, pageWidthMm, pageHeightMm, firstSection);
+        sectionHost.remove();
+      }
     } else {
       const canvas = await html2canvas(sheet, {
         scale: 2,
@@ -191,6 +205,88 @@ export async function generateProposalPdfFile({
       });
       appendCanvasPages(pdf, canvas, pageWidthMm, pageHeightMm, firstSection);
     }
+
+    const blob = pdf.output("blob");
+    return new File([blob], fileName, { type: "application/pdf" });
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+}
+
+export async function generateOrderAgencySheetPdfFile({
+  model,
+  details,
+  priceListLabel,
+  proposalNumber,
+  revisionNumber,
+  salesGroup,
+  salesGroupName,
+  fileName,
+}: {
+  model: OrderAgencySheetModel;
+  details: QuoteDocumentDetails;
+  priceListLabel: string;
+  proposalNumber: string;
+  revisionNumber?: number;
+  salesGroup: string;
+  salesGroupName: string;
+  fileName: string;
+}): Promise<File> {
+  const host = document.createElement("div");
+  host.style.position = "fixed";
+  host.style.left = "-10000px";
+  host.style.top = "0";
+  host.style.width = "1120px";
+  host.style.pointerEvents = "none";
+  host.style.zIndex = "-1";
+  host.style.background = "#ffffff";
+  document.body.appendChild(host);
+
+  const root = createRoot(host);
+  try {
+    root.render(
+      createElement(OrderAgencySheetDocument, {
+        model,
+        details,
+        priceListLabel,
+        displayProposalNumber: proposalNumber,
+        revisionNumber,
+        salesGroup,
+        salesGroupName,
+      }),
+    );
+    await waitForFrames();
+    if (document.fonts?.ready) {
+      await document.fonts.ready.catch(() => {});
+    }
+    await waitForFrames();
+
+    const sheet = host.querySelector<HTMLElement>(".oas-sheet");
+    if (!sheet) {
+      throw new Error("Could not render Order Agency Sheet for PDF generation.");
+    }
+    sheet.style.boxShadow = "none";
+    sheet.style.margin = "0";
+    sheet.style.border = "none";
+
+    const paperSize = details.paperSize === "a4" ? "a4" : "letter";
+    const pdf = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: paperSize,
+      compress: true,
+    });
+    const pageWidthMm = pdf.internal.pageSize.getWidth();
+    const pageHeightMm = pdf.internal.pageSize.getHeight();
+
+    const canvas = await html2canvas(sheet, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: "#ffffff",
+      logging: false,
+    });
+    appendCanvasPages(pdf, canvas, pageWidthMm, pageHeightMm, true);
 
     const blob = pdf.output("blob");
     return new File([blob], fileName, { type: "application/pdf" });

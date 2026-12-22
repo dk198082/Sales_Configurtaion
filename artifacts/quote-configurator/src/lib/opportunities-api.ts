@@ -80,6 +80,7 @@ export type AccountContactsResponse = {
   accountId: string | null;
   accountName: string | null;
   accountTelephone1: string | null;
+  accountEmail: string | null;
   contacts: AccountContact[];
 };
 

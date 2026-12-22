@@ -21,7 +21,14 @@ import {
   UploadTooLargeError,
   uploadAttachmentStream,
 } from "../lib/attachment-storage";
-import { isValidEmail, normalizeEmailList, sendProposalEmailTransport } from "../lib/proposal-email";
+import {
+  isValidEmail,
+  normalizeEmailList,
+  resolveProposalEmailAttachments,
+  sendProposalEmailTransport,
+} from "../lib/proposal-email";
+import { authDisabled } from "../lib/auth";
+import { signedInUser } from "../middlewares/auth";
 
 const router: IRouter = Router();
 
@@ -841,7 +848,7 @@ router.post("/proposals/:id/revisions", async (req, res, next) => {
   }
 });
 
-/** Send proposal email (test/simulated transport until live email provider is connected) and transition Draft -> Sent. */
+/** Send proposal email (test/simulated transport until live email provider is connected). Transitions Draft -> Active. */
 router.post("/proposals/:id/send-email", async (req, res, next) => {
   try {
     const id = Number(req.params.id);
@@ -854,8 +861,9 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
       res.status(404).json({ error: "Proposal not found." });
       return;
     }
-    if (normalizeStatus(existing.status) !== "draft") {
-      res.status(400).json({ error: "Send Email is only available when the Proposal status is Draft." });
+    const currentStatus = normalizeStatus(existing.status) ?? "draft";
+    if (!["draft", "sent", "accepted"].includes(currentStatus)) {
+      res.status(400).json({ error: "Send Email is only available for Draft, Active, or Accepted proposals." });
       return;
     }
 
@@ -877,6 +885,16 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
       return;
     }
 
+    const authUser = signedInUser(res);
+    const from =
+      authUser?.email?.trim() ||
+      (authDisabled() ? optionalString(body.from, 320) : null) ||
+      null;
+    if (from && !isValidEmail(from)) {
+      res.status(400).json({ error: `Invalid sender email address: ${from}` });
+      return;
+    }
+
     const subject = nonEmptyString(body.subject, 300);
     if (!subject) {
       res.status(400).json({ error: "Email subject is required." });
@@ -889,11 +907,13 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
     }
 
     const includeProposalPdf = body.includeProposalPdf !== false;
+    const includeOrderAgencySheetRequested = body.includeOrderAgencySheet !== false;
     const requestedAttachmentIds = Array.isArray(body.attachmentIds)
       ? body.attachmentIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0)
       : [];
-    const sentBy = optionalString(body.sentBy, 200) ?? existing.preparedBy;
+    const sentBy = authUser?.name ?? optionalString(body.sentBy, 200) ?? existing.preparedBy;
 
+    const existingDetails = parseJson<Record<string, unknown>>(existing.detailsJson, {});
     const existingAttachments = await db
       .select()
       .from(proposalAttachmentsTable)
@@ -901,36 +921,46 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
     const selectedAttachmentNames = existingAttachments
       .filter((att) => requestedAttachmentIds.includes(att.id))
       .map((att) => att.fileName);
-    const attachmentNames = [
-      ...(includeProposalPdf ? [`${existing.proposalNumber}-Rev${existing.revisionId}.pdf`] : []),
-      ...selectedAttachmentNames,
-    ];
+
+    const now = new Date();
+    const isDraft = currentStatus === "draft";
+    const promotedNumber = isDraft && isDraftProposalNumber(existing.proposalNumber)
+      ? generateServerProposalNumber(now)
+      : existing.proposalNumber;
+
+    const resolvedAttachments = resolveProposalEmailAttachments({
+      proposalNumber: promotedNumber,
+      revisionId: existing.revisionId,
+      status: currentStatus,
+      sellingEntity: existingDetails.sellingEntity,
+      includeProposalPdf,
+      includeOrderAgencySheet: includeOrderAgencySheetRequested,
+      selectedAttachmentNames,
+    });
 
     const emailResult = await sendProposalEmailTransport({
       proposalId: id,
-      proposalNumber: existing.proposalNumber,
+      proposalNumber: promotedNumber,
       revisionId: existing.revisionId,
+      from,
       to,
       cc,
       subject,
       body: message,
-      includeProposalPdf,
-      attachmentNames,
+      includeProposalPdf: resolvedAttachments.includeProposalPdf,
+      includeOrderAgencySheet: resolvedAttachments.includeOrderAgencySheet,
+      attachmentNames: resolvedAttachments.attachmentNames,
       sentBy,
     });
 
-    const now = new Date();
     const sentDate = now.toISOString().slice(0, 10);
     const sentAt = now.toISOString();
     const sentTo = to.join(", ");
 
-    const promotedNumber = isDraftProposalNumber(existing.proposalNumber)
-      ? generateServerProposalNumber(now)
-      : existing.proposalNumber;
-    const existingDetails = parseJson<Record<string, unknown>>(existing.detailsJson, {});
     const updatedDetailsJson = JSON.stringify({
       ...existingDetails,
       quoteNumber: promotedNumber,
+      ...(from ? { sentFrom: from } : {}),
       sentTo,
       sentDate,
       sentAt,
@@ -941,12 +971,14 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
       .set({
         proposalNumber: promotedNumber,
         detailsJson: updatedDetailsJson,
-        status: "sent",
+        status: isDraft ? "sent" : currentStatus,
         updatedAt: now,
       })
       .where(eq(proposalsTable.id, id));
 
-    await syncSalesOrderNotesProposalNumber(existing.proposalNumber, promotedNumber);
+    if (promotedNumber !== existing.proposalNumber) {
+      await syncSalesOrderNotesProposalNumber(existing.proposalNumber, promotedNumber);
+    }
     await updateRevisionSentDetails(id, existing.revisionId, { sentTo, sentDate, sentAt });
     const detail = await loadFullProposal(id);
     res.json({ proposal: detail, email: emailResult });

@@ -3,7 +3,17 @@ import icon from "@/assets/tinius-olsen-icon.svg";
 import { money } from "@/lib/format";
 import { resolvePartImageUrl, usePrimaryPartImages, type PartImageItem } from "@/lib/part-images";
 import { usePartCommercialTexts } from "@/lib/part-commercial-text";
-import { BANK_DOCUMENT_DETAILS, formatCustomerAddress, LETTER_OF_CREDIT_DETAILS, warrantyPeriodMonths, type CurrencyTotal, type DocumentLine, type QuoteDocumentDetails, type QuoteDocumentModel } from "@/lib/quote-document";
+import {
+  BANK_DOCUMENT_DETAILS,
+  DEFAULT_BANK_DOCUMENT,
+  formatCustomerAddress,
+  resolveLetterOfCreditForReport,
+  warrantyPeriodMonths,
+  type CurrencyTotal,
+  type DocumentLine,
+  type QuoteDocumentDetails,
+  type QuoteDocumentModel,
+} from "@/lib/quote-document";
 import "./quote-document.css";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -135,6 +145,19 @@ export function QuoteDocument({ model, details, priceListLabel, accepted = false
   const commercialTexts = usePartCommercialTexts(includeCommercialText ? allLines.map((line) => line.itemNumber) : []);
   const currencies = new Set(allLines.map((line) => line.currency));
   const code = currencies.size > 1;
+  const primaryCurrency =
+    model.totals[0]?.currency ??
+    allLines[0]?.currency ??
+    (/\bGBP\b/i.test(priceListLabel) ? "GBP" : /\bCNY\b/i.test(priceListLabel) ? "CNY" : /\bEUR\b/i.test(priceListLabel) ? "EUR" : "USD");
+  const selectedBankName = (details.bankDocument ?? "").trim();
+  const hasSelectedBank = Boolean(selectedBankName && selectedBankName !== DEFAULT_BANK_DOCUMENT);
+  const selectedBankDetails = hasSelectedBank ? BANK_DOCUMENT_DETAILS[selectedBankName] ?? "" : "";
+  const resolvedLc = resolveLetterOfCreditForReport({
+    letterOfCredit: details.letterOfCredit,
+    paymentTerms: details.paymentTerms,
+    usukin: details.companyCode,
+    currency: primaryCurrency,
+  });
   const showDiscounts = !showNetOnly && details.showDiscounts;
   const number = details.quoteNumber.trim();
   const customerAddress = formatCustomerAddress(details);
@@ -249,21 +272,11 @@ export function QuoteDocument({ model, details, priceListLabel, accepted = false
         </section>
       )}
 
-      {(terms.length > 0 || details.notes.trim() || BANK_DOCUMENT_DETAILS[details.bankDocument?.trim() || ""] || LETTER_OF_CREDIT_DETAILS[details.letterOfCredit?.trim() || ""]) && (
+      {(terms.length > 0 || details.notes.trim()) && (
         <section className="qd-terms">
           <h2>Terms &amp; Notes</h2>
           {terms.length > 0 && <dl className="qd-details">{terms.map(([label, value]) => <Detail key={label} label={label} value={value} />)}</dl>}
           {details.notes.trim() && <p className="qd-pre qd-notes">{details.notes}</p>}
-          {BANK_DOCUMENT_DETAILS[details.bankDocument?.trim() || ""] && (
-            <div className="qd-notes" data-testid="quote-document-bank-details">
-              <p className="qd-pre">{BANK_DOCUMENT_DETAILS[details.bankDocument?.trim() || ""]}</p>
-            </div>
-          )}
-          {LETTER_OF_CREDIT_DETAILS[details.letterOfCredit?.trim() || ""] && (
-            <div className="qd-notes" data-testid="quote-document-letter-of-credit">
-              <p className="qd-pre">{LETTER_OF_CREDIT_DETAILS[details.letterOfCredit?.trim() || ""]}</p>
-            </div>
-          )}
         </section>
       )}
 
@@ -282,7 +295,7 @@ export function QuoteDocument({ model, details, priceListLabel, accepted = false
       </footer>
 
       {includeCommercialText && allLines.length > 0 && (
-        <section className="qd-commercial-page" data-testid="quote-document-commercial-page" aria-label="Commercial text specifications">
+        <section className="qd-commercial-page qd-page-break-section" data-testid="quote-document-commercial-page" aria-label="Commercial text specifications">
           <header className="qd-header">
             <img src={logo} alt="Tinius Olsen" className="qd-logo" />
             <div className="qd-title-block">
@@ -384,7 +397,7 @@ export function QuoteDocument({ model, details, priceListLabel, accepted = false
         </section>
       )}
 
-      <section className="qd-standard-terms-page" data-testid="quote-document-terms-page" aria-label="Proposal Terms and Warranty">
+      <section className="qd-standard-terms-page qd-page-break-section" data-testid="quote-document-terms-page" aria-label="Proposal Terms and Warranty">
         <div className="qd-std-block">
           <h3>Payment Terms of Sale:</h3>
           <div className="qd-std-kv">
@@ -459,6 +472,65 @@ export function QuoteDocument({ model, details, priceListLabel, accepted = false
           <img src={icon} alt="" className="qd-icon" />
         </footer>
       </section>
+
+      {hasSelectedBank && (
+        <section className="qd-bank-page qd-page-break-section" data-testid="quote-document-bank-page" aria-label="Bank Details">
+          <header className="qd-header">
+            <img src={logo} alt="Tinius Olsen" className="qd-logo" />
+            <div className="qd-title-block">
+              <p className="qd-eyebrow">{number ? `Proposal ${number}` : "Draft Proposal"}</p>
+              <h2 className="qd-title qd-commercial-title">Bank Details</h2>
+            </div>
+          </header>
+
+          <div className="qd-bank-meta">
+            <span><strong>Bank Account:</strong> {selectedBankName}</span>
+            {primaryCurrency && <span><strong>Currency:</strong> {primaryCurrency}</span>}
+            {details.companyCode?.trim() && <span><strong>Entity:</strong> {details.companyCode.trim()}</span>}
+          </div>
+
+          <div className="qd-bank-card" data-testid="quote-document-bank-details">
+            <p className="qd-pre">
+              {selectedBankDetails || `Bank Account Selected: ${selectedBankName}\nPlease contact Tinius Olsen Accounting for wire transfer details.`}
+            </p>
+          </div>
+
+          <footer className="qd-footer">
+            <span className="qd-web">tiniusolsen.com</span>
+            <span>{number ? `Proposal ${number}` : "Draft Proposal"} · Bank Details · {formatDocumentDate(details.quoteDate)}</span>
+            <img src={icon} alt="" className="qd-icon" />
+          </footer>
+        </section>
+      )}
+
+      {resolvedLc && (
+        <section className="qd-lc-page qd-page-break-section" data-testid="quote-document-lc-page" aria-label="Letter of Credit Procedures">
+          <header className="qd-header">
+            <img src={logo} alt="Tinius Olsen" className="qd-logo" />
+            <div className="qd-title-block">
+              <p className="qd-eyebrow">{number ? `Proposal ${number}` : "Draft Proposal"}</p>
+              <h2 className="qd-title qd-commercial-title">Letter of Credit Procedures</h2>
+            </div>
+          </header>
+
+          <div className="qd-lc-meta">
+            <span><strong>Procedure:</strong> {resolvedLc.option}</span>
+            {details.paymentTerms.trim() && <span><strong>Payment Terms:</strong> {details.paymentTerms.trim()}</span>}
+            {details.companyCode?.trim() && <span><strong>Region / Entity:</strong> {details.companyCode.trim()}</span>}
+            {resolvedLc.currency && <span><strong>Currency:</strong> {resolvedLc.currency}</span>}
+          </div>
+
+          <div className="qd-lc-card" data-testid="quote-document-letter-of-credit">
+            <p className="qd-pre">{resolvedLc.body}</p>
+          </div>
+
+          <footer className="qd-footer">
+            <span className="qd-web">tiniusolsen.com</span>
+            <span>{number ? `Proposal ${number}` : "Draft Proposal"} · Letter of Credit · {formatDocumentDate(details.quoteDate)}</span>
+            <img src={icon} alt="" className="qd-icon" />
+          </footer>
+        </section>
+      )}
     </article>
   );
 }
