@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  ACR_NAME: Standaloneprod
+  ACR_NAME: standaloneprod
   IMAGE_NAME: standalone-management
 
 jobs:
@@ -42,4 +42,5 @@ jobs:
         run: |
           docker push "$ACR_NAME.azurecr.io/$IMAGE_NAME:${GITHUB_SHA}"
           docker push "$ACR_NAME.azurecr.io/$IMAGE_NAME:latest"
+
 
