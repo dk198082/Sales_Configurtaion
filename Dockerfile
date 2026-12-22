@@ -5,7 +5,7 @@ FROM node:22-slim AS build
 WORKDIR /app
 
 # Same pnpm as in Replit, so the lockfile is read the same way.
-RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
+RUN corepack enable && corepack prepare pnpm@12.29.0 --activate
 
 # Workspace manifests first, for better layer caching.
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
