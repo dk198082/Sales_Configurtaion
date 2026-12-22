@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+﻿# syntax=docker/dockerfile:1
 # Single container for Azure: the API server also serves the built web app (STATIC_DIR).
 
 FROM node:22-slim AS build
@@ -16,6 +16,7 @@ COPY lib/api-spec/package.json lib/api-spec/package.json
 COPY lib/api-zod/package.json lib/api-zod/package.json
 COPY lib/db/package.json lib/db/package.json
 COPY scripts/package.json scripts/package.json
+COPY scripts/preinstall.js scripts/preinstall.js
 
 RUN pnpm install --frozen-lockfile
 
@@ -44,3 +45,4 @@ COPY --from=build /app/artifacts/quote-configurator/dist/public ./public
 
 EXPOSE 24972
 CMD ["node", "dist/index.mjs"]
+
