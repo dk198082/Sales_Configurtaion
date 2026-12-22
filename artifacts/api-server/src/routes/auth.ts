@@ -17,9 +17,111 @@ import {
   type SessionUser,
 } from "../lib/auth";
 import { logger } from "../lib/logger";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { pool } from "@workspace/db";
+import { verifyAndConsumeEmbeddedToken } from "../lib/embedded-sso";
+
 
 /** /api/login, /api/auth/callback, /api/me, /api/logout. See lib/auth.ts. */
 const router: IRouter = Router();
+
+type EmbeddedSsoPayload = {
+  iss: string;
+  aud: string;
+  sub: string;
+  email: string;
+  name: string;
+  iat: number;
+  exp: number;
+  nonce: string;
+};
+
+function verifyEmbeddedSsoToken(token: unknown): EmbeddedSsoPayload | null {
+  if (typeof token !== "string" || token.length > 8192) return null;
+
+  const secret = process.env.EMBEDDED_SSO_SECRET;
+  if (!secret) return null;
+
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+
+  const [encodedPayload, encodedSignature] = parts;
+  if (!encodedPayload || !encodedSignature) return null;
+
+  const expected = createHmac("sha256", secret)
+    .update(encodedPayload)
+    .digest();
+
+  let supplied: Buffer;
+  let payload: EmbeddedSsoPayload;
+
+  try {
+    supplied = Buffer.from(encodedSignature, "base64url");
+    payload = JSON.parse(
+      Buffer.from(encodedPayload, "base64url").toString("utf8"),
+    ) as EmbeddedSsoPayload;
+  } catch {
+    return null;
+  }
+
+  if (
+    supplied.length !== expected.length ||
+    !timingSafeEqual(supplied, expected)
+  ) {
+    return null;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+
+  if (
+    payload.iss !== "workspace" ||
+    payload.aud !== "standalone-management" ||
+    typeof payload.sub !== "string" ||
+    !payload.sub.trim() ||
+    typeof payload.email !== "string" ||
+    !payload.email.trim() ||
+    typeof payload.name !== "string" ||
+    !payload.name.trim() ||
+    !Number.isInteger(payload.iat) ||
+    !Number.isInteger(payload.exp) ||
+    payload.iat > now + 5 ||
+    payload.exp <= now ||
+    payload.exp <= payload.iat ||
+    payload.exp - payload.iat > 60 ||
+    typeof payload.nonce !== "string" ||
+    !/^[a-f0-9]{32}$/i.test(payload.nonce)
+  ) {
+    return null;
+  }
+
+  return payload;
+}
+
+async function consumeEmbeddedSsoNonce(
+  nonce: string,
+  expiresAt: number,
+): Promise<boolean> {
+  await pool.query(`
+    create table if not exists app.embedded_sso_nonces (
+      nonce varchar primary key,
+      expires_at timestamptz not null
+    )
+  `);
+
+  await pool.query(
+    `delete from app.embedded_sso_nonces where expires_at < now()`,
+  );
+
+  const result = await pool.query(
+    `insert into app.embedded_sso_nonces (nonce, expires_at)
+     values ($1, $2)
+     on conflict (nonce) do nothing
+     returning nonce`,
+    [nonce, new Date(expiresAt * 1000)],
+  );
+
+  return result.rowCount === 1;
+}
 
 /** Only a path on this site ("/proposals/12"), never another site. */
 export function safeReturnTo(value: unknown): string {
@@ -136,6 +238,70 @@ router.get("/auth/callback", async (req, res) => {
   }
 });
 
+
+router.get("/auth/embedded-sso", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
+
+  try {
+    const payload = await verifyAndConsumeEmbeddedToken(req.query.token);
+
+    const { access } = await checkAppAccess(payload.sub);
+    const role = appRoleFor(access, payload.email);
+
+    const appUser = await upsertAppUser(
+      payload.email,
+      displayName(payload.name, payload.email),
+    );
+
+    let workerRoles: string[] = [];
+
+    try {
+      workerRoles = await workerRolesFor(payload.email);
+    } catch (err) {
+      logger.warn({ err }, "Could not load worker roles during embedded SSO");
+    }
+
+    const user: SessionUser = {
+      appUserId: appUser.id,
+      entraOid: payload.sub,
+      email: payload.email,
+      name: appUser.name,
+      role,
+      access,
+      workerRoles,
+      hiddenRegions: role === "admin" ? [] : hiddenRegionsFor(workerRoles),
+      checkedAt: Date.now(),
+    };
+
+    const returnTo = safeReturnTo(req.query.returnTo);
+
+    req.session.regenerate((err) => {
+      if (err) {
+        logger.error({ err }, "Embedded SSO session regeneration failed");
+        res.status(500).send("Could not create application session");
+        return;
+      }
+
+      req.session.user = user;
+
+      req.session.save((saveErr) => {
+        if (saveErr) {
+          logger.error({ err: saveErr }, "Embedded SSO session save failed");
+          res.status(500).send("Could not save application session");
+          return;
+        }
+
+        logger.info({ email: user.email }, "User signed in through embedded SSO");
+        res.redirect(returnTo);
+      });
+    });
+  } catch (err) {
+    logger.warn({ err }, "Embedded SSO authentication failed");
+    res.status(401).send("Embedded sign-in failed. Please return to the Workspace and try again.");
+  }
+});
+
 router.get("/me", async (req, res) => {
   res.set("Cache-Control", "no-store");
   if (authDisabled()) { res.json({ authMode: "off" }); return; }
@@ -158,6 +324,7 @@ router.get("/me", async (req, res) => {
     hiddenRegions: user.hiddenRegions,
   });
 });
+
 
 router.post("/logout", (req, res) => {
   const back = `${siteOrigin(req)}/`;

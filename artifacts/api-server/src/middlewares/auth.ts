@@ -30,7 +30,8 @@ export function sessionMiddleware(): RequestHandler {
       httpOnly: true,
       maxAge: 12 * 60 * 60 * 1000,
       secure: embeddedDev ? true : "auto",
-      sameSite: embeddedDev ? "none" : "lax",
+      // sameSite: embeddedDev ? "none" : "lax",
+      sameSite: embeddedDev || process.env.NODE_ENV === "production" ? "none" : "lax",
     },
   });
 }
@@ -40,7 +41,16 @@ const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const READ_ONLY_POSTS = [/^\/parts\/commercial-text$/, /^\/part-images\/primary$/, /^\/sales-groups\/agency-sheet-rates$/];
 
 /** Paths that work without signing in. */
-const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/auth\/callback$/, /^\/me$/, /^\/logout$/];
+// const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/auth\/callback$/, /^\/me$/, /^\/logout$/];
+
+  const PUBLIC = [
+    /^\/healthz$/,
+    /^\/login$/,
+    /^\/auth\/callback$/,
+    /^\/auth\/embedded-sso$/,
+    /^\/me$/,
+    /^\/logout$/,
+  ];
 
 export function signedInUser(res: Response): SessionUser | null {
   return (res.locals.authUser as SessionUser | undefined) ?? null;
