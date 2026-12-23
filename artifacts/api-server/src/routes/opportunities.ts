@@ -11,8 +11,10 @@ import {
   type OpportunityFieldKey,
   type RegionFieldKey,
   resolveColumns,
+  normalizeColumnName,
   proposalPriceListFor,
 } from "../lib/opportunity-columns";
+import { signedInUser } from "../middlewares/auth";
 
 /**
  * Open opportunities read from the CRM view crm.vw_open_opportunities.
@@ -62,6 +64,8 @@ type Resolved = {
   accountTelephone1Expression: string;
   customerGroupExpression: string;
   countryExpression: string;
+  /** The owner's email columns (owner_internalemailaddress, owner_domainname), for "My Opportunities". */
+  ownerEmailExpressions: string[];
   mapping: Record<string, string | null>;
 };
 
@@ -111,6 +115,10 @@ async function resolve(): Promise<Resolved> {
   const found = resolveColumns(columns.map((c) => c.name));
   const col = (name: string | null) => (name ? `${ident(name)}` : "null");
   const text = (name: string | null) => (name ? `nullif(trim(${ident(name)}::text), '')` : "null::text");
+  const ownerEmailExpressions = ["owner_internalemailaddress", "owner_domainname", "owneremail", "owner_email", "owneremailaddress"]
+    .map((candidate) => columns.find((c) => normalizeColumnName(c.name) === normalizeColumnName(candidate))?.name ?? null)
+    .filter((name, i, all): name is string => Boolean(name) && all.indexOf(name) === i)
+    .map((name) => text(name));
 
   const expressions = {} as Record<OpportunityFieldKey, string>;
   for (const field of OPPORTUNITY_FIELDS) {
@@ -158,6 +166,7 @@ async function resolve(): Promise<Resolved> {
     accountTelephone1Expression: text(found.accountTelephone1),
     customerGroupExpression,
     countryExpression: text(found.country),
+    ownerEmailExpressions,
     mapping: {
       opportunityId: found.id,
       customerId: found.customerId,
@@ -287,6 +296,29 @@ function appendGlobalSearch(where: string, search: string, params: unknown[]): s
   return where ? `${where} and ${searchSql}` : `where ${searchSql}`;
 }
 
+/**
+ * "My Opportunities" (mine=1): the opportunity's owner is the signed-in user. Matched on the owner's email
+ * (owner_internalemailaddress or owner_domainname) or, as a fallback, the owner's full name; both ignore capitals
+ * and surrounding spaces. Without sign-in (development), the ownerEmail / ownerName sent by the page are used.
+ * Returns a SQL condition on the view's own columns, or null when mine=1 was not asked for.
+ */
+function mineCondition(req: { query: Record<string, unknown> }, res: Parameters<typeof signedInUser>[0], r: Resolved, params: unknown[]): string | null {
+  if (String(req.query.mine ?? "") !== "1") return null;
+  const user = signedInUser(res);
+  const email = (user?.email ?? (typeof req.query.ownerEmail === "string" ? req.query.ownerEmail : "")).trim().toLowerCase();
+  const name = (user?.name ?? (typeof req.query.ownerName === "string" ? req.query.ownerName : "")).trim().toLowerCase();
+  const add = (value: unknown) => { params.push(value); return `$${params.length}`; };
+  const parts: string[] = [];
+  if (email) {
+    const e = add(email);
+    for (const expr of r.ownerEmailExpressions) parts.push(`lower(trim(coalesce(${expr}, ''))) = ${e}`);
+  }
+  if (name && r.expressions.owner !== "null::text") {
+    parts.push(`lower(regexp_replace(trim(coalesce(${r.expressions.owner}, '')), '\\s+', ' ', 'g')) = ${add(name.replace(/\s+/g, " "))}`);
+  }
+  return parts.length ? `(${parts.join(" or ")})` : "false";
+}
+
 router.get("/opportunities", async (req, res) => {
   try {
     const crmPool = requireCrmPool();
@@ -296,12 +328,14 @@ router.get("/opportunities", async (req, res) => {
     const filters = parseFilters(req.query.columnFilters);
     const search = typeof req.query.search === "string" ? req.query.search : "";
     const params: unknown[] = [];
+    const mine = mineCondition(req, res, r, params);
+    const inner = mine ? `where ${mine}` : "";
     const where = appendGlobalSearch(buildWhere(filters, params), search, params);
     params.push(pageSize, (page - 1) * pageSize);
     const result = await crmPool.query(
       `select o.*, count(*) over() as "__total" from (
       select ${selectList(r)}
-      from ${r.viewRef}) o
+      from ${r.viewRef} ${inner}) o
       ${where}
       order by o."topic" asc nulls last, o."id" asc
       limit $${params.length - 1} offset $${params.length}`,
@@ -309,7 +343,7 @@ router.get("/opportunities", async (req, res) => {
     );
     let total = result.rows.length ? Number(result.rows[0].__total) : 0;
     if (!result.rows.length && page > 1) {
-      const count = await crmPool.query(`select count(*)::int as n from (select ${selectList(r)} from ${r.viewRef}) o ${where}`, params.slice(0, -2));
+      const count = await crmPool.query(`select count(*)::int as n from (select ${selectList(r)} from ${r.viewRef} ${inner}) o ${where}`, params.slice(0, -2));
       total = count.rows[0]?.n ?? 0;
     }
     res.json({ page, pageSize, total, items: result.rows.map(serialize) });
@@ -325,9 +359,10 @@ router.get("/opportunities/export", async (req, res) => {
     const filters = parseFilters(req.query.columnFilters);
     const search = typeof req.query.search === "string" ? req.query.search : "";
     const params: unknown[] = [];
+    const mine = mineCondition(req, res, r, params);
     const where = appendGlobalSearch(buildWhere(filters, params), search, params);
     const result = await crmPool.query(
-      `select o.* from (select ${selectList(r)} from ${r.viewRef}) o ${where} order by o."topic" asc nulls last, o."id" asc limit 5000`,
+      `select o.* from (select ${selectList(r)} from ${r.viewRef} ${mine ? `where ${mine}` : ""}) o ${where} order by o."topic" asc nulls last, o."id" asc limit 5000`,
       params,
     );
     const items = result.rows.map(serialize) as Record<string, unknown>[];
@@ -401,9 +436,12 @@ router.get("/opportunities/summary", async (req, res) => {
   try {
     const crmPool = requireCrmPool();
     const r = await resolve();
+    const params: unknown[] = [];
+    // mine=1: the signed-in user's opportunities (email or name, see mineCondition); owner= is still accepted.
+    const mine = mineCondition(req, res, r, params);
     const owner = typeof req.query.owner === "string" ? req.query.owner.trim() : "";
-    const whereClause = owner ? `where lower(trim(coalesce(${r.expressions.owner}, ''))) = lower($1)` : "";
-    const params = owner ? [owner] : [];
+    if (!mine && owner) params.push(owner);
+    const whereClause = mine ? `where ${mine}` : owner ? `where lower(trim(coalesce(${r.expressions.owner}, ''))) = lower($1)` : "";
     const result = await crmPool.query<{ code: string | null; n: number }>(
       `select upper(trim(coalesce(${r.expressions.usukin}, ''))) as code, count(*)::int as n from ${r.viewRef} ${whereClause} group by 1`,
       params,

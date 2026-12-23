@@ -224,7 +224,9 @@ export default function ProposalsPage() {
     try {
       const qs = new URLSearchParams();
       if (debouncedSearch.trim()) qs.set("search", debouncedSearch.trim());
+      // Same rule as the screen: created by you, or Prepared By you.
       if (salesOwner) qs.set("preparedBy", salesOwner);
+      if (!isAdmin && user?.id) qs.set("createdByUserId", String(user.id));
       if (viewFilter !== "all") qs.set("view", viewFilter);
       if (hasColumnFilters) qs.set("columnFilters", JSON.stringify(columnFilters));
       const base = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");

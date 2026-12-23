@@ -127,17 +127,33 @@ async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function listOpportunities(params: { page: number; pageSize: number; columnFilters?: string; search?: string }): Promise<OpportunityPage> {
+/**
+ * "My Opportunities": the server keeps the opportunities whose owner is the signed-in user (owner email or name,
+ * ignoring capitals). The name and email are only used when nobody is signed in (development).
+ */
+export type MineOwner = { name: string; email?: string | null };
+
+export function mineParams(owner: MineOwner | null | undefined, qs: URLSearchParams = new URLSearchParams()): URLSearchParams {
+  if (owner) {
+    qs.set("mine", "1");
+    if (owner.name.trim()) qs.set("ownerName", owner.name.trim());
+    if (owner.email?.trim()) qs.set("ownerEmail", owner.email.trim());
+  }
+  return qs;
+}
+
+export function listOpportunities(params: { page: number; pageSize: number; columnFilters?: string; search?: string; mine?: MineOwner | null }): Promise<OpportunityPage> {
   const qs = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) });
   if (params.columnFilters) qs.set("columnFilters", params.columnFilters);
   if (params.search?.trim()) qs.set("search", params.search.trim());
+  mineParams(params.mine, qs);
   return getJson(`${apiBase()}?${qs.toString()}`);
 }
 
 export const getOpportunityFilters = () => getJson<Partial<Record<OpportunityFieldKey, string[]>>>(`${apiBase()}/filters`);
-export const getOpportunitySummary = (owner?: string | null) => {
-  const qs = owner?.trim() ? `?${new URLSearchParams({ owner: owner.trim() }).toString()}` : "";
-  return getJson<OpportunitySummary>(`${apiBase()}/summary${qs}`);
+export const getOpportunitySummary = (mine?: MineOwner | null) => {
+  const qs = mineParams(mine).toString();
+  return getJson<OpportunitySummary>(`${apiBase()}/summary${qs ? `?${qs}` : ""}`);
 };
 export const getOpportunity = (id: string) => getJson<Opportunity>(`${apiBase()}/${encodeURIComponent(id)}`);
 

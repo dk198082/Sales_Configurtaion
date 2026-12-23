@@ -14,6 +14,7 @@ import {
   listOpportunities,
   type OpportunityColumn,
   type OpportunityFieldKey,
+  mineParams,
 } from "@/lib/opportunities-api";
 import {
   downloadExcelFile,
@@ -106,18 +107,18 @@ export default function OpportunitiesPage() {
         ]),
       )
     : {};
-  if (salesOwner) {
-    effectiveMap.owner = `=${salesOwner}`;
-  }
+  // My Opportunities: the server matches the owner's email or name (see mineParams), not an exact Owner filter.
+  const mine = salesOwner && user ? { name: user.name, email: (user as { email?: string | null }).email ?? null } : null;
   const effective = Object.keys(effectiveMap).length > 0 ? JSON.stringify(effectiveMap) : undefined;
 
   const list = useQuery({
-    queryKey: [...OPPORTUNITIES_QUERY_KEY, "list", page, PAGE_SIZE, effective ?? "", debouncedSearch.trim()],
+    queryKey: [...OPPORTUNITIES_QUERY_KEY, "list", page, PAGE_SIZE, effective ?? "", debouncedSearch.trim(), mine ? "mine" : "all"],
     queryFn: () =>
       listOpportunities({
         page,
         pageSize: PAGE_SIZE,
         columnFilters: effective,
+        mine,
         search: debouncedSearch.trim() || undefined,
       }),
     placeholderData: keepPreviousData,
@@ -164,6 +165,7 @@ export default function OpportunitiesPage() {
     try {
       const qs = new URLSearchParams();
       if (effective) qs.set("columnFilters", effective);
+      mineParams(mine, qs);
       if (debouncedSearch.trim()) qs.set("search", debouncedSearch.trim());
       const base = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
       await downloadExcelFile(

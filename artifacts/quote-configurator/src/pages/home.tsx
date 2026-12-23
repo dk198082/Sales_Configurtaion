@@ -58,7 +58,7 @@ export default function HomePage() {
 
   const opportunitiesSummary = useQuery({
     queryKey: [...OPPORTUNITIES_QUERY_KEY, "summary", salesOwner ?? "all"],
-    queryFn: () => getOpportunitySummary(salesOwner),
+    queryFn: () => getOpportunitySummary(salesOwner && user ? { name: user.name, email: (user as { email?: string | null }).email ?? null } : null),
     staleTime: 60_000,
   });
   const proposalsQuery = useQuery({

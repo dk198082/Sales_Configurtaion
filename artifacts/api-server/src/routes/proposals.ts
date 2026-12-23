@@ -451,6 +451,9 @@ router.get("/proposals/export", async (req, res, next) => {
     const view = typeof req.query.view === "string" ? req.query.view.trim().toLowerCase() : "";
     const opportunityId = typeof req.query.opportunityId === "string" ? req.query.opportunityId.trim().toLowerCase() : "";
     const preparedBy = typeof req.query.preparedBy === "string" ? req.query.preparedBy.trim().toLowerCase() : "";
+    // Same rule as the list ("My Proposals"): created by the user, or Prepared By the user's name.
+    const rawExportCreatedBy = typeof req.query.createdByUserId === "string" ? Number(req.query.createdByUserId) : NaN;
+    const exportCreatedByUserId = Number.isInteger(rawExportCreatedBy) && rawExportCreatedBy > 0 ? rawExportCreatedBy : null;
     let colFilters: Record<string, string> = {};
     if (typeof req.query.columnFilters === "string" && req.query.columnFilters.trim()) {
       try {
@@ -489,8 +492,10 @@ router.get("/proposals/export", async (req, res, next) => {
     if (opportunityId) {
       serialized = serialized.filter((row) => (row.opportunityId ?? "").toLowerCase() === opportunityId);
     }
-    if (preparedBy) {
-      serialized = serialized.filter((row) => (row.preparedBy ?? "").trim().toLowerCase() === preparedBy);
+    if (preparedBy || exportCreatedByUserId !== null) {
+      serialized = serialized.filter((row) =>
+        (preparedBy ? (row.preparedBy ?? "").trim().toLowerCase() === preparedBy : false)
+        || (exportCreatedByUserId !== null ? row.createdByUserId === exportCreatedByUserId : false));
     }
     for (const [key, rawVal] of Object.entries(colFilters)) {
       const val = String(rawVal ?? "").trim().toLowerCase();
