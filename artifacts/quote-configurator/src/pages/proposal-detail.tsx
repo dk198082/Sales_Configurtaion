@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProposalEtoRequests } from "@/components/proposal-eto-requests";
+import { attachEtoSummaries } from "@/lib/eto-request";
 import { Link, useLocation, useRoute } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, Archive, ArrowLeft, Check, CheckCircle2, Copy, Download, Eye, GitBranch, Link2, Mail, MailCheck, MessageSquarePlus,
-  PackageCheck, Paperclip, RotateCcw, Save, Search, SlidersHorizontal, Trash2, Upload,
+  AlertTriangle, Archive, ArrowLeft, Check, CheckCircle2, Copy, Download, Eye, GitBranch, Link2, Lock, Mail, MailCheck, MessageSquarePlus,
+  PackageCheck, Paperclip, Pencil, RotateCcw, Save, Search, SlidersHorizontal, Trash2, Upload,
 } from "lucide-react";
 import {
   addProposalNote, attachmentDownloadUrl, createProposalRevision, deleteProposalAttachment,
   deleteProposalNote, EMPTY_SHIPPING_ADDRESS, formatProposalScope, getProposal, missingShippingAddressFields,
   PROPOSALS_QUERY_KEY, ProposalValidationError, SALES_ORDER_NOTE_RESTRICTIONS, SALES_ORDER_NOTE_TYPES,
-  updateProposal, updateProposalStatus, uploadProposalAttachment,
-  type ProposalDetail, type ProposalRevision, type ProposalStatus, type ShippingAddress,
+  updateProposal, updateProposalNote, updateProposalStatus, uploadProposalAttachment,
+  type ProposalAttachment, type ProposalDetail, type ProposalRevision, type ProposalStatus, type ShippingAddress,
 } from "@/lib/proposals-api";
 import {
   companyCodeFromUsUkIn, fetchProposalSalesGroups, fetchProspectTermOptions,
@@ -27,9 +28,13 @@ import {
   SHIPPING_DOCUMENT_OPTIONS, WARRANTY_PERIOD_OPTIONS, WARRANTY_TERMS_OPTIONS, normalizeShippingDocuments,
   toggleShippingDocument, warrantyTermsFromUsUkIn, type QuoteDocumentDetails,
 } from "@/lib/quote-document";
+import { AddressLookupCombobox } from "@/components/address-lookup-combobox";
+import { ContactLookupCombobox } from "@/components/contact-lookup-combobox";
+import { AttachmentPreviewDialog } from "@/components/attachment-preview-dialog";
 import { CreateOrderDialog } from "@/components/create-order-dialog";
 import { FinalizeAcceptDialog } from "@/components/finalize-accept-dialog";
 import { SendProposalEmailDialog } from "@/components/send-proposal-email-dialog";
+import { isAgentSellingEntity } from "@/lib/proposal-email-helpers";
 import { getCustomerLockState } from "@/lib/quote-customer-lock";
 import { MarkProposalSentDialog } from "@/components/mark-proposal-sent-dialog";
 import { QuoteDocument } from "@/components/quote-document";
@@ -102,12 +107,16 @@ function formatDateTime(iso: string): string {
 }
 
 function getRevisionSendInfo(revision: ProposalRevision, proposal: ProposalDetail) {
+  const detailSentFrom = revision.details.sentFrom ||
+    (revision.revisionId === proposal.revisionId ? proposal.details.sentFrom : undefined);
   const detailSentTo = revision.details.sentTo ||
     (revision.revisionId === proposal.revisionId ? proposal.details.sentTo : undefined);
   const detailSentAt = revision.details.sentAt ||
     (revision.revisionId === proposal.revisionId ? proposal.details.sentAt : undefined);
   const detailSentDate = revision.details.sentDate ||
     (revision.revisionId === proposal.revisionId ? proposal.details.sentDate : undefined);
+  const detailSentEmail = revision.details.sentEmail ||
+    (revision.revisionId === proposal.revisionId ? proposal.details.sentEmail : undefined);
   const chronologicalRevisions = [...proposal.revisions].sort((a, b) => a.revisionId - b.revisionId);
   const index = chronologicalRevisions.findIndex((item) => item.id === revision.id);
   const nextRevisionAt = index >= 0 ? chronologicalRevisions[index + 1]?.createdAt : undefined;
@@ -124,9 +133,11 @@ function getRevisionSendInfo(revision: ProposalRevision, proposal: ProposalDetai
   const noteSentDate = sentNote?.body.match(/^Sent Date:\s*(.+)$/im)?.[1]?.trim();
 
   return {
-    sentTo: detailSentTo || noteSentTo,
-    sentAt: detailSentAt || sentNote?.createdAt,
+    sentFrom: detailSentFrom || detailSentEmail?.from || undefined,
+    sentTo: detailSentTo || (detailSentEmail?.to?.length ? detailSentEmail.to.join(", ") : undefined) || noteSentTo,
+    sentAt: detailSentAt || detailSentEmail?.sentAt || sentNote?.createdAt,
     sentDate: detailSentDate || noteSentDate,
+    sentEmail: detailSentEmail,
   };
 }
 
@@ -173,6 +184,7 @@ export default function ProposalDetailPage() {
 
   // Sales notes modal state
   const [noteModalOpen, setNoteModalOpen] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<number | null>(null);
   const [salesOrderNoteId, setSalesOrderNoteId] = useState("");
   const [notesType, setNotesType] = useState("");
   const [noteRestrictions, setNoteRestrictions] = useState("");
@@ -190,6 +202,20 @@ export default function ProposalDetailPage() {
   const [createOrderOpen, setCreateOrderOpen] = useState(false);
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
   const [agencySheetOpen, setAgencySheetOpen] = useState(false);
+  const [previewAttachment, setPreviewAttachment] = useState<ProposalAttachment | null>(null);
+  const [previewSentEmail, setPreviewSentEmail] = useState<{
+    revisionId: number;
+    from?: string | null;
+    to: string[];
+    cc: string[];
+    subject?: string;
+    body?: string;
+    attachments: string[];
+    sentAt?: string;
+    sentDate?: string;
+    hasFullEmail: boolean;
+  } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ label: string; run: () => void } | null>(null);
 
   const archiveMutation = useMutation({
     mutationFn: () => updateProposalStatus(proposalId, "archived"),
@@ -272,7 +298,14 @@ export default function ProposalDetailPage() {
     enabled: Boolean(details && (details.customerId?.trim() || details.customerCompany?.trim())),
   });
 
+  const foSalesOrder = (
+    details as { foSalesOrder?: { salesOrderNumber?: string; environment?: string; dataAreaId?: string } } | null
+  )?.foSalesOrder;
+  const hasFoSalesOrder = Boolean(foSalesOrder?.salesOrderNumber?.trim());
+  const isOrderLocked = status === "ordered" || query.data?.status === "ordered" || hasFoSalesOrder;
+
   const isProspect = (details?.customerProspect ?? "").trim().toLowerCase() === "prospect";
+  const isCustomerAccount = (details?.customerProspect ?? "").trim().toLowerCase() === "customer";
   const lockState = useMemo(
     () =>
       details
@@ -284,15 +317,29 @@ export default function ProposalDetailPage() {
         : null,
     [details, shipping, accountAddressesQuery.data?.addresses],
   );
-  const lockCustomerFields = Boolean(lockState?.lockCustomerFields);
-  const lockContactFields = Boolean(lockState?.lockContactFields);
-  const lockBillingAddressFields = Boolean(lockState?.lockBillingAddressFields);
-  const lockShippingAddressFields = Boolean(lockState?.lockShippingAddressFields);
+  const lockCustomerFields = isOrderLocked || Boolean(lockState?.lockCustomerFields);
+  const lockContactFields = isOrderLocked || Boolean(lockState?.lockContactFields);
+  const lockBillingAddressFields = isOrderLocked || Boolean(lockState?.lockBillingAddressFields);
+  const lockShippingAddressFields = isOrderLocked || Boolean(lockState?.lockShippingAddressFields);
   const resolvedBillingMappedToAx = lockState?.billingMappedToAx ?? details?.billingMappedToAx ?? null;
   const resolvedShippingMappedToAx = lockState?.shippingMappedToAx ?? details?.shippingMappedToAx ?? null;
   const effectiveCompanyCode =
     companyCodeFromUsUkIn(details?.companyCode) ||
     (query.data?.priceListId === "cn" ? "TOCN" : query.data?.priceListId === "us" ? "TOUS" : "");
+
+  const linkedOpportunityId = (details?.opportunityId || query.data?.opportunityId || "").trim();
+  const linkedOpportunityQuery = useQuery({
+    queryKey: [...OPPORTUNITIES_QUERY_KEY, "detail", linkedOpportunityId],
+    queryFn: () => getOpportunity(linkedOpportunityId),
+    enabled: Boolean(linkedOpportunityId),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const effectiveSellingEntity =
+    linkedOpportunityQuery.data?.sellingEntity != null
+      ? String(linkedOpportunityQuery.data.sellingEntity)
+      : (details?.sellingEntity ?? null);
+  const showOrderAgencySheet = isAgentSellingEntity(effectiveSellingEntity);
 
   const prospectTermsQuery = useQuery({
     queryKey: [...OPPORTUNITIES_QUERY_KEY, "prospect-terms", details?.opportunityId ?? "", effectiveCompanyCode],
@@ -339,9 +386,10 @@ export default function ProposalDetailPage() {
       <select
         id={id}
         data-testid={`select-proposal-${fieldKey}`}
+        disabled={isOrderLocked}
         value={value}
         onChange={(e) => updateDetail(fieldKey, e.target.value)}
-        className={`${inputClass} cursor-pointer`}
+        className={`${inputClass} cursor-pointer disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
       >
         <option value="">{placeholder}</option>
         {list.map((opt) => (
@@ -377,7 +425,7 @@ export default function ProposalDetailPage() {
       <select
         aria-label={`Select ${label}`}
         data-testid={`select-prospect-${optionKey}`}
-        disabled={prospectTermsQuery.isLoading || !list.length}
+        disabled={isOrderLocked || prospectTermsQuery.isLoading || !list.length}
         value={list.some((o) => o.value === current) ? current : current ? current : ""}
         onChange={(e) => updateDetail(fieldKey, e.target.value)}
         className={`${inputClass} mb-1.5 cursor-pointer bg-muted/30 text-xs disabled:cursor-not-allowed disabled:opacity-70`}
@@ -420,6 +468,7 @@ export default function ProposalDetailPage() {
   }
 
   function applyBillingAddress(addr: AccountAddress) {
+    if (isOrderLocked) return;
     setDetails((prev) => {
       if (!prev) return prev;
       const next: QuoteDocumentDetails = {
@@ -442,6 +491,7 @@ export default function ProposalDetailPage() {
   }
 
   function applyDeliveryAddress(addr: AccountAddress) {
+    if (isOrderLocked) return;
     setShipping({
       street1: addr.street1 ?? "",
       street2: addr.street2 ?? "",
@@ -473,6 +523,7 @@ export default function ProposalDetailPage() {
   }
 
   function selectAccountContact(contact: AccountContact) {
+    if (isOrderLocked) return;
     const fallbackAccountPhone =
       accountContactsQuery.data?.accountTelephone1 ?? details?.accountTelephone1 ?? "";
     setDetails((prev) =>
@@ -482,6 +533,7 @@ export default function ProposalDetailPage() {
             customerId: accountContactsQuery.data?.accountId ?? prev.customerId,
             accountTelephone1: fallbackAccountPhone || prev.accountTelephone1,
             contactName: contact.fullName,
+            contactId: contact.id,
             contactEmail: contact.email ?? "",
             contactPhone: contact.mobilePhone || fallbackAccountPhone || "",
           }
@@ -492,6 +544,7 @@ export default function ProposalDetailPage() {
   }
 
   function applyOpportunityDetails(opp: Opportunity, markDirty = true) {
+    if (isOrderLocked) return;
     setDetails((prev) => {
       if (!prev) return prev;
       const str = (v: string | number | null | undefined) => (v == null ? "" : String(v).trim());
@@ -564,12 +617,15 @@ export default function ProposalDetailPage() {
     setFormError(null);
     setMissingShipping([]);
 
-    // If linked to an Opportunity and Customer Address is still empty, pull it automatically.
+    // If linked to an Opportunity and Customer Address is still empty, pull it automatically (never on ordered/locked proposals).
     const d = query.data.details;
+    const lockedFromServer =
+      query.data.status === "ordered" ||
+      Boolean((d as { foSalesOrder?: { salesOrderNumber?: string } }).foSalesOrder?.salesOrderNumber?.trim());
     const hasCustAddress = Boolean(
       d.addressStreet1?.trim() || d.addressCity?.trim() || d.addressPostalCode?.trim() || d.addressCountry?.trim(),
     );
-    if (d.opportunityId && !hasCustAddress && autoPulledOppRef.current !== `${query.data.id}:${d.opportunityId}`) {
+    if (!lockedFromServer && d.opportunityId && !hasCustAddress && autoPulledOppRef.current !== `${query.data.id}:${d.opportunityId}`) {
       autoPulledOppRef.current = `${query.data.id}:${d.opportunityId}`;
       void getOpportunity(d.opportunityId)
         .then((opp) => applyOpportunityDetails(opp, true))
@@ -649,6 +705,7 @@ export default function ProposalDetailPage() {
         details: noteDetails.trim() || null,
       }),
     onSuccess: () => {
+      setEditingNoteId(null);
       setSalesOrderNoteId("");
       setNotesType("");
       setNoteRestrictions("");
@@ -659,6 +716,29 @@ export default function ProposalDetailPage() {
     },
     onError: (err) => {
       setNoteError(err instanceof Error ? err.message : "Could not add sales note.");
+    },
+  });
+
+  const updateNoteMutation = useMutation({
+    mutationFn: (noteId: number) =>
+      updateProposalNote(proposalId, noteId, {
+        salesOrderNoteId: salesOrderNoteId.trim(),
+        notesType: notesType.trim(),
+        restrictions: noteRestrictions.trim() || null,
+        details: noteDetails.trim() || null,
+      }),
+    onSuccess: () => {
+      setEditingNoteId(null);
+      setSalesOrderNoteId("");
+      setNotesType("");
+      setNoteRestrictions("");
+      setNoteDetails("");
+      setNoteError(null);
+      setNoteModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: [...PROPOSALS_QUERY_KEY, "detail", proposalId] });
+    },
+    onError: (err) => {
+      setNoteError(err instanceof Error ? err.message : "Could not update sales note.");
     },
   });
 
@@ -677,6 +757,7 @@ export default function ProposalDetailPage() {
   });
 
   function updateDetail(key: keyof QuoteDocumentDetails, value: string) {
+    if (isOrderLocked) return;
     setDetails((prev) => {
       if (!prev) return prev;
       if (key === "paymentTerms") {
@@ -693,6 +774,7 @@ export default function ProposalDetailPage() {
   }
 
   function updateShippingField(key: keyof ShippingAddress, value: string) {
+    if (isOrderLocked) return;
     const nextShipping = { ...shipping, [key]: value };
     setShipping(nextShipping);
     if (key === "city" || key === "state" || key === "postalCode") {
@@ -705,7 +787,7 @@ export default function ProposalDetailPage() {
   }
 
   function copyCustomerAddressToShipping() {
-    if (!details) return;
+    if (isOrderLocked || !details) return;
     const nextShipping = {
       street1: details.addressStreet1 || "",
       street2: details.addressStreet2 || "",
@@ -732,7 +814,7 @@ export default function ProposalDetailPage() {
     setFormError(null);
   }
 
-  function handleSaveClick() {
+  function validateBeforeSave(): boolean {
     if (status === "ordered") {
       const missing = missingShippingAddressFields(shipping);
       if (missing.length > 0) {
@@ -740,14 +822,50 @@ export default function ProposalDetailPage() {
         setActiveTab("addresses");
         setFormError("A complete Shipping Address (Street 1, City, State/Province, Postal Code, and Country) is required before saving an Ordered proposal.");
         setTimeout(() => document.getElementById(`shipping-${missing[0]}`)?.focus(), 0);
-        return;
+        return false;
       }
     }
+    return true;
+  }
+
+  function handleSaveClick() {
+    if (!validateBeforeSave()) return;
     saveMutation.mutate();
   }
 
+  function guardUnsavedChanges(label: string, run: () => void) {
+    if (!dirty) {
+      run();
+      return;
+    }
+    setPendingAction({ label, run });
+  }
+
+  async function handleSaveAndContinuePending() {
+    if (!pendingAction) return;
+    const action = pendingAction;
+    if (!validateBeforeSave()) {
+      setPendingAction(null);
+      return;
+    }
+    try {
+      await saveMutation.mutateAsync();
+      setPendingAction(null);
+      action.run();
+    } catch {
+      setPendingAction(null);
+    }
+  }
+
+  function handleContinueWithoutSavingPending() {
+    if (!pendingAction) return;
+    const action = pendingAction;
+    setPendingAction(null);
+    action.run();
+  }
+
   async function handleFileSelection(files: FileList | null) {
-    if (!files || files.length === 0) return;
+    if (isOrderLocked || !files || files.length === 0) return;
     setUploading(true);
     setUploadError(null);
     try {
@@ -904,19 +1022,21 @@ export default function ProposalDetailPage() {
               <Check aria-hidden="true" className="h-3.5 w-3.5" /> {saveMessage}
             </span>
           )}
-          {status === "draft" && (
+          {!isOrderLocked && status === "draft" && (
             <button
               type="button"
-              onClick={() => {
-                const target = resumeDraftProposal(
-                  {
-                    ...proposal,
-                    details: details ?? proposal.details,
-                  },
-                  `/proposals/${proposal.id}`,
-                );
-                navigate(target);
-              }}
+              onClick={() =>
+                guardUnsavedChanges("Open in Configurator", () => {
+                  const target = resumeDraftProposal(
+                    {
+                      ...proposal,
+                      details: details ?? proposal.details,
+                    },
+                    `/proposals/${proposal.id}`,
+                  );
+                  navigate(target);
+                })
+              }
               data-testid="button-open-in-configurator"
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
@@ -925,34 +1045,36 @@ export default function ProposalDetailPage() {
           )}
           <button
             type="button"
-            onClick={openCurrentViewer}
+            onClick={() => guardUnsavedChanges("View / Print PDF", openCurrentViewer)}
             data-testid="button-detail-view-pdf"
             className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-card px-3.5 text-xs font-medium hover:bg-muted"
           >
             <Eye aria-hidden="true" className="h-3.5 w-3.5" /> View / Print PDF
           </button>
-          <button
-            type="button"
-            onClick={() => setAgencySheetOpen(true)}
-            data-testid="button-order-agency-sheet"
-            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-card px-3.5 text-xs font-medium hover:bg-muted"
-          >
-            <Eye aria-hidden="true" className="h-3.5 w-3.5" /> Order Agency Sheet
-          </button>
-          {status === "sent" && (
+          {showOrderAgencySheet && (
             <button
               type="button"
-              onClick={() => setRevModalOpen(true)}
+              onClick={() => guardUnsavedChanges("Order Agency Sheet", () => setAgencySheetOpen(true))}
+              data-testid="button-order-agency-sheet"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-card px-3.5 text-xs font-medium hover:bg-muted"
+            >
+              <Eye aria-hidden="true" className="h-3.5 w-3.5" /> Order Agency Sheet
+            </button>
+          )}
+          {!isOrderLocked && status === "sent" && (
+            <button
+              type="button"
+              onClick={() => guardUnsavedChanges("Revise", () => setRevModalOpen(true))}
               data-testid="button-save-new-revision"
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
               <GitBranch aria-hidden="true" className="h-3.5 w-3.5" /> Revise
             </button>
           )}
-          {(status === "draft" || status === "sent" || status === "accepted") && (
+          {!isOrderLocked && (status === "draft" || status === "sent") && (
             <button
               type="button"
-              onClick={() => setSendEmailOpen(true)}
+              onClick={() => guardUnsavedChanges("Send Email", () => setSendEmailOpen(true))}
               data-testid="button-send-email"
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
@@ -960,10 +1082,10 @@ export default function ProposalDetailPage() {
               Send Email
             </button>
           )}
-          {status === "draft" && (
+          {!isOrderLocked && status === "draft" && (
             <button
               type="button"
-              onClick={() => setMarkSentOpen(true)}
+              onClick={() => guardUnsavedChanges("Activate", () => setMarkSentOpen(true))}
               data-testid="button-mark-as-sent"
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
@@ -971,10 +1093,10 @@ export default function ProposalDetailPage() {
               Activate
             </button>
           )}
-          {status === "sent" && (
+          {!isOrderLocked && status === "sent" && (
             <button
               type="button"
-              onClick={() => setFinalizeOpen(true)}
+              onClick={() => guardUnsavedChanges("Finalize & Accept", () => setFinalizeOpen(true))}
               data-testid="button-finalize-accept"
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
@@ -982,10 +1104,10 @@ export default function ProposalDetailPage() {
               Finalize &amp; Accept
             </button>
           )}
-          {status === "accepted" && (
+          {!isOrderLocked && status === "accepted" && (
             <button
               type="button"
-              onClick={() => setCreateOrderOpen(true)}
+              onClick={() => guardUnsavedChanges("Create Order", () => setCreateOrderOpen(true))}
               data-testid="button-create-order"
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
@@ -993,11 +1115,11 @@ export default function ProposalDetailPage() {
               Create Order
             </button>
           )}
-          {status === "accepted" && (
+          {!isOrderLocked && status === "accepted" && (
             <button
               type="button"
               disabled={returnToActiveMutation.isPending}
-              onClick={() => returnToActiveMutation.mutate()}
+              onClick={() => guardUnsavedChanges("Return to Active", () => returnToActiveMutation.mutate())}
               data-testid="button-return-to-active"
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-card px-3.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
             >
@@ -1005,11 +1127,11 @@ export default function ProposalDetailPage() {
               {returnToActiveMutation.isPending ? "Returning…" : "Return to Active"}
             </button>
           )}
-          {status === "archived" && (
+          {!isOrderLocked && status === "archived" && (
             <button
               type="button"
               disabled={reopenAsDraftMutation.isPending}
-              onClick={() => reopenAsDraftMutation.mutate()}
+              onClick={() => guardUnsavedChanges("Re-Open as Draft", () => reopenAsDraftMutation.mutate())}
               data-testid="button-reopen-as-draft"
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
@@ -1017,10 +1139,10 @@ export default function ProposalDetailPage() {
               {reopenAsDraftMutation.isPending ? "Re-opening…" : "Re-Open as Draft"}
             </button>
           )}
-          {(status === "draft" || status === "sent") && (
+          {!isOrderLocked && (status === "draft" || status === "sent") && (
             <button
               type="button"
-              onClick={() => setArchiveModalOpen(true)}
+              onClick={() => guardUnsavedChanges("Archive", () => setArchiveModalOpen(true))}
               data-testid="button-archive-proposal"
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-card px-3.5 text-xs font-medium hover:bg-muted"
             >
@@ -1028,7 +1150,7 @@ export default function ProposalDetailPage() {
               Archive
             </button>
           )}
-          {(dirty || saveMutation.isPending) && (
+          {!isOrderLocked && (dirty || saveMutation.isPending) && (
             <button
               type="button"
               onClick={handleSaveClick}
@@ -1042,6 +1164,33 @@ export default function ProposalDetailPage() {
           )}
         </div>
       </header>
+
+      {isOrderLocked && (
+        <div
+          role="status"
+          data-testid="proposal-ordered-lock-banner"
+          className="mt-4 flex items-start gap-2.5 rounded-md border border-teal-600/40 bg-teal-600/10 px-4 py-3 text-xs text-teal-950"
+        >
+          <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+          <span>
+            {hasFoSalesOrder ? (
+              <>
+                This proposal is <strong>Ordered</strong> and linked to F&amp;O Sales Order{" "}
+                <span className="font-mono font-semibold">
+                  {foSalesOrder?.environment ? `${foSalesOrder.environment} ` : ""}
+                  {foSalesOrder?.salesOrderNumber}
+                  {foSalesOrder?.dataAreaId ? ` · ${foSalesOrder.dataAreaId}` : ""}
+                </span>
+                . Proposal details, attachments, sales notes, and related records are read-only, and a new order cannot be created.
+              </>
+            ) : (
+              <>
+                This proposal is <strong>Ordered</strong>. Proposal details, attachments, sales notes, and related records are read-only, and a new order cannot be created.
+              </>
+            )}
+          </span>
+        </div>
+      )}
 
       {formError && (
         <div role="alert" data-testid="proposal-form-error" className="mt-4 flex items-start gap-2.5 rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
@@ -1114,17 +1263,19 @@ export default function ProposalDetailPage() {
                   </p>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setOppSearch(details.customerCompany ?? "");
-                  setOppPickerOpen(true);
-                }}
-                data-testid="button-pull-opportunity-details"
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted"
-              >
-                <Link2 aria-hidden="true" className="h-3.5 w-3.5" /> Pull from Opportunity
-              </button>
+              {!isOrderLocked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOppSearch(details.customerCompany ?? "");
+                    setOppPickerOpen(true);
+                  }}
+                  data-testid="button-pull-opportunity-details"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted"
+                >
+                  <Link2 aria-hidden="true" className="h-3.5 w-3.5" /> Pull from Opportunity
+                </button>
+              )}
             </div>
             <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
               {/* Row 1: Customer Name | Customer / Prospect */}
@@ -1194,28 +1345,21 @@ export default function ProposalDetailPage() {
                     </span>
                   )}
                 </div>
-                {(accountContactsQuery.data?.contacts.length ?? 0) > 0 && (
-                  <select
-                    aria-label="Select contact linked to account"
-                    data-testid="select-account-contact"
-                    value={
-                      accountContactsQuery.data!.contacts.find(
-                        (c) => c.fullName.toLowerCase() === (details.contactName ?? "").trim().toLowerCase(),
-                      )?.id ?? ""
+                {(accountContactsQuery.data?.contacts.length ?? 0) > 0 && !isOrderLocked && (
+                  <ContactLookupCombobox
+                    testId="select-account-contact"
+                    contacts={accountContactsQuery.data!.contacts}
+                    disabled={isOrderLocked}
+                    selectedId={
+                      accountContactsQuery.data!.contacts.find((c) => c.id === (details as { contactId?: string }).contactId)?.id
+                      ?? accountContactsQuery.data!.contacts.find(
+                        (c) => c.fullName.toLowerCase() === (details.contactName ?? "").trim().toLowerCase()
+                          || (c.email && c.email.toLowerCase() === (details.contactEmail ?? "").trim().toLowerCase()),
+                      )?.id
+                      ?? null
                     }
-                    onChange={(e) => {
-                      const picked = accountContactsQuery.data?.contacts.find((c) => c.id === e.target.value);
-                      if (picked) selectAccountContact(picked);
-                    }}
-                    className={`${inputClass} mb-1.5 cursor-pointer bg-muted/30 text-xs`}
-                  >
-                    <option value="">Select contact from account…</option>
-                    {accountContactsQuery.data!.contacts.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.fullName}{c.email ? ` (${c.email})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    onSelect={(picked) => selectAccountContact(picked)}
+                  />
                 )}
                 <input
                   id="prop-contactName"
@@ -1258,9 +1402,10 @@ export default function ProposalDetailPage() {
                 <select
                   id="prop-preparedBy"
                   data-testid="select-proposal-preparedBy"
+                  disabled={isOrderLocked}
                   value={details.preparedBy}
                   onChange={(e) => updateDetail("preparedBy", e.target.value)}
-                  className={inputClass}
+                  className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
                 >
                   <option value="">Select owner…</option>
                   {preparedByOptions.map((owner) => (
@@ -1270,13 +1415,29 @@ export default function ProposalDetailPage() {
               </div>
               <div>
                 <label htmlFor="prop-quoteDate" className="mb-1 block text-xs font-medium">Proposal Date</label>
-                <input id="prop-quoteDate" type="date" value={details.quoteDate} onChange={(e) => updateDetail("quoteDate", e.target.value)} className={inputClass} />
+                <input
+                  id="prop-quoteDate"
+                  type="date"
+                  readOnly={isOrderLocked}
+                  disabled={isOrderLocked}
+                  value={details.quoteDate}
+                  onChange={(e) => updateDetail("quoteDate", e.target.value)}
+                  className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
+                />
               </div>
 
               {/* Row 5: Valid Until | Sales Group */}
               <div>
                 <label htmlFor="prop-validUntil" className="mb-1 block text-xs font-medium">Valid Until</label>
-                <input id="prop-validUntil" type="date" value={details.validUntil} onChange={(e) => updateDetail("validUntil", e.target.value)} className={inputClass} />
+                <input
+                  id="prop-validUntil"
+                  type="date"
+                  readOnly={isOrderLocked}
+                  disabled={isOrderLocked}
+                  value={details.validUntil}
+                  onChange={(e) => updateDetail("validUntil", e.target.value)}
+                  className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
+                />
               </div>
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2">
@@ -1285,9 +1446,10 @@ export default function ProposalDetailPage() {
                     <select
                       aria-label="Company for Prospect terms"
                       data-testid="select-prospect-company"
+                      disabled={isOrderLocked}
                       value={effectiveCompanyCode}
                       onChange={(e) => updateDetail("companyCode", e.target.value)}
-                      className="rounded-sm border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-mono text-foreground"
+                      className="rounded-sm border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-mono text-foreground disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <option value="">Company…</option>
                       <option value="TOUS">TOUS (US)</option>
@@ -1301,7 +1463,7 @@ export default function ProposalDetailPage() {
                   <select
                     aria-label="Select Sales Group"
                     data-testid="select-prospect-salesgroup"
-                    disabled={salesGroupsQuery.isLoading || !(salesGroupsQuery.data?.salesGroups.length ?? 0)}
+                    disabled={isOrderLocked || salesGroupsQuery.isLoading || !(salesGroupsQuery.data?.salesGroups.length ?? 0)}
                     value={details.salesGroup ?? ""}
                     onChange={(e) => updateDetail("salesGroup", e.target.value)}
                     className={`${inputClass} mb-1.5 cursor-pointer bg-muted/30 text-xs disabled:cursor-not-allowed disabled:opacity-70`}
@@ -1327,48 +1489,96 @@ export default function ProposalDetailPage() {
                 <input
                   id="prop-salesGroup"
                   data-testid="input-sales-group"
-                  readOnly={isProspect}
+                  readOnly={isOrderLocked || isProspect}
                   value={details.salesGroup ?? ""}
                   onChange={(e) => updateDetail("salesGroup", e.target.value)}
                   placeholder={isProspect ? "Selected from Sales Group list" : "Pulled from opportunity"}
-                  className={`${inputClass} ${isProspect ? "bg-muted/30" : ""}`}
+                  className={`${inputClass} ${isOrderLocked || isProspect ? "bg-muted/30 text-muted-foreground" : ""}`}
                 />
               </div>
 
               {/* Row 6: Payment Terms | Ship Method */}
               <div>
                 <label htmlFor="prop-paymentTerms" className="mb-1 block text-xs font-medium">Payment Terms</label>
-                {isProspect
-                  ? renderProspectTermSelect("paymentTerms", "paymentterms", "Payment Terms")
-                  : renderStandardTermSelect("prop-paymentTerms", "paymentTerms", PAYMENT_TERMS_OPTIONS, "Select payment terms")}
+                {isCustomerAccount ? (
+                  <input
+                    id="prop-paymentTerms"
+                    data-testid="input-paymentTerms-readonly"
+                    readOnly
+                    value={details.paymentTerms || "—"}
+                    className={`${inputClass} bg-muted/30 text-muted-foreground`}
+                  />
+                ) : isProspect ? (
+                  renderProspectTermSelect("paymentTerms", "paymentterms", "Payment Terms")
+                ) : (
+                  renderStandardTermSelect("prop-paymentTerms", "paymentTerms", PAYMENT_TERMS_OPTIONS, "Select payment terms")
+                )}
               </div>
               <div>
                 <label htmlFor="prop-shipMethod" className="mb-1 block text-xs font-medium">Ship Method</label>
-                {isProspect
-                  ? renderProspectTermSelect("shipMethod", "modeofdelivery", "Ship Method")
-                  : renderStandardTermSelect("prop-shipMethod", "shipMethod", SHIP_METHOD_OPTIONS, "Select ship method")}
+                {isCustomerAccount ? (
+                  <input
+                    id="prop-shipMethod"
+                    data-testid="input-shipMethod-readonly"
+                    readOnly
+                    value={details.shipMethod || "—"}
+                    className={`${inputClass} bg-muted/30 text-muted-foreground`}
+                  />
+                ) : isProspect ? (
+                  renderProspectTermSelect("shipMethod", "modeofdelivery", "Ship Method")
+                ) : (
+                  renderStandardTermSelect("prop-shipMethod", "shipMethod", SHIP_METHOD_OPTIONS, "Select ship method")
+                )}
               </div>
 
               {/* Row 7: Delivery Terms | Named Place */}
               <div>
                 <label htmlFor="prop-deliveryTerms" className="mb-1 block text-xs font-medium">Delivery Terms</label>
-                {isProspect
-                  ? renderProspectTermSelect("deliveryTerms", "deliveryterms", "Delivery Terms")
-                  : renderStandardTermSelect("prop-deliveryTerms", "deliveryTerms", DELIVERY_TERMS_OPTIONS, "Select delivery terms")}
+                {isCustomerAccount ? (
+                  <input
+                    id="prop-deliveryTerms"
+                    data-testid="input-deliveryTerms-readonly"
+                    readOnly
+                    value={details.deliveryTerms || "—"}
+                    className={`${inputClass} bg-muted/30 text-muted-foreground`}
+                  />
+                ) : isProspect ? (
+                  renderProspectTermSelect("deliveryTerms", "deliveryterms", "Delivery Terms")
+                ) : (
+                  renderStandardTermSelect("prop-deliveryTerms", "deliveryTerms", DELIVERY_TERMS_OPTIONS, "Select delivery terms")
+                )}
               </div>
               <div>
                 <label htmlFor="prop-namedPlace" className="mb-1 block text-xs font-medium">Named Place</label>
-                <input id="prop-namedPlace" value={details.namedPlace} onChange={(e) => updateDetail("namedPlace", e.target.value)} className={inputClass} />
+                <input
+                  id="prop-namedPlace"
+                  readOnly={isOrderLocked}
+                  value={details.namedPlace}
+                  onChange={(e) => updateDetail("namedPlace", e.target.value)}
+                  className={`${inputClass} ${isOrderLocked ? "bg-muted/30 text-muted-foreground" : ""}`}
+                />
               </div>
 
               {/* Row 8: Customer Reference / RFQ | End User */}
               <div>
                 <label htmlFor="prop-customerReference" className="mb-1 block text-xs font-medium">Customer Reference / RFQ</label>
-                <input id="prop-customerReference" value={details.customerReference} onChange={(e) => updateDetail("customerReference", e.target.value)} className={inputClass} />
+                <input
+                  id="prop-customerReference"
+                  readOnly={isOrderLocked}
+                  value={details.customerReference}
+                  onChange={(e) => updateDetail("customerReference", e.target.value)}
+                  className={`${inputClass} ${isOrderLocked ? "bg-muted/30 text-muted-foreground" : ""}`}
+                />
               </div>
               <div>
                 <label htmlFor="prop-endUser" className="mb-1 block text-xs font-medium">End User</label>
-                <input id="prop-endUser" value={details.endUser} onChange={(e) => updateDetail("endUser", e.target.value)} className={inputClass} />
+                <input
+                  id="prop-endUser"
+                  readOnly={isOrderLocked}
+                  value={details.endUser}
+                  onChange={(e) => updateDetail("endUser", e.target.value)}
+                  className={`${inputClass} ${isOrderLocked ? "bg-muted/30 text-muted-foreground" : ""}`}
+                />
               </div>
 
               {/* Row 8b: Requested Ship Date | Confirmed Ship Date */}
@@ -1378,9 +1588,11 @@ export default function ProposalDetailPage() {
                   id="prop-requestedShipDate"
                   data-testid="input-proposal-requestedShipDate"
                   type="date"
+                  readOnly={isOrderLocked}
+                  disabled={isOrderLocked}
                   value={details.requestedShipDate ?? ""}
                   onChange={(e) => updateDetail("requestedShipDate", e.target.value)}
-                  className={inputClass}
+                  className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
                 />
               </div>
               <div>
@@ -1389,9 +1601,11 @@ export default function ProposalDetailPage() {
                   id="prop-confirmedShipDate"
                   data-testid="input-proposal-confirmedShipDate"
                   type="date"
+                  readOnly={isOrderLocked}
+                  disabled={isOrderLocked}
                   value={details.confirmedShipDate ?? ""}
                   onChange={(e) => updateDetail("confirmedShipDate", e.target.value)}
-                  className={inputClass}
+                  className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
                 />
               </div>
 
@@ -1449,11 +1663,11 @@ export default function ProposalDetailPage() {
                 <input
                   id="prop-paymentMethod"
                   data-testid="input-payment-method"
-                  readOnly={isProspect}
+                  readOnly={isOrderLocked || isProspect}
                   value={details.paymentMethod ?? ""}
                   onChange={(e) => updateDetail("paymentMethod", e.target.value)}
                   placeholder={isProspect ? "Selected from Payment Method list" : "—"}
-                  className={`${inputClass} ${isProspect ? "bg-muted/30" : ""}`}
+                  className={`${inputClass} ${isOrderLocked || isProspect ? "bg-muted/30 text-muted-foreground" : ""}`}
                 />
               </div>
 
@@ -1463,9 +1677,10 @@ export default function ProposalDetailPage() {
                 <select
                   id="prop-warrantyTerms"
                   data-testid="input-proposal-warrantyTerms"
+                  disabled={isOrderLocked}
                   value={details.warrantyTerms?.trim() || warrantyTermsFromUsUkIn(details.companyCode)}
                   onChange={(e) => updateDetail("warrantyTerms", e.target.value)}
-                  className={inputClass}
+                  className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
                 >
                   <option value="">Select terms warranty</option>
                   {WARRANTY_TERMS_OPTIONS.map((option) => (
@@ -1483,15 +1698,16 @@ export default function ProposalDetailPage() {
                   {WARRANTY_PERIOD_OPTIONS.map((opt) => {
                     const selected = (details.warrantyPeriod?.trim() || DEFAULT_WARRANTY_PERIOD) === opt.value;
                     return (
-                      <label key={opt.value} className="flex cursor-pointer items-start gap-2.5">
+                      <label key={opt.value} className={`flex items-start gap-2.5 ${isOrderLocked ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}>
                         <input
                           type="radio"
                           name="proposal-warranty-period"
                           value={opt.value}
                           checked={selected}
+                          disabled={isOrderLocked}
                           onChange={() => updateDetail("warrantyPeriod", opt.value)}
                           data-testid={`radio-warranty-${opt.months}m`}
-                          className="mt-0.5 h-4 w-4 cursor-pointer accent-primary"
+                          className="mt-0.5 h-4 w-4 cursor-pointer accent-primary disabled:cursor-not-allowed"
                         />
                         <div className="text-sm leading-snug">
                           <span className="font-semibold text-foreground">{opt.label}</span>
@@ -1518,11 +1734,13 @@ export default function ProposalDetailPage() {
                     const selectedDocs = normalizeShippingDocuments(details.shippingDocuments);
                     const checked = selectedDocs.includes(doc);
                     return (
-                      <label key={doc} className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-foreground">
+                      <label key={doc} className={`flex items-center gap-2.5 text-sm font-medium text-foreground ${isOrderLocked ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}>
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={isOrderLocked}
                           onChange={() => {
+                            if (isOrderLocked) return;
                             setDetails((prev) =>
                               prev
                                 ? { ...prev, shippingDocuments: toggleShippingDocument(prev.shippingDocuments, doc) }
@@ -1532,7 +1750,7 @@ export default function ProposalDetailPage() {
                             setSaveMessage(null);
                           }}
                           data-testid={`checkbox-proposal-shipdoc-${doc.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
-                          className="h-4 w-4 cursor-pointer accent-primary"
+                          className="h-4 w-4 cursor-pointer accent-primary disabled:cursor-not-allowed"
                         />
                         <span>{doc}</span>
                       </label>
@@ -1547,9 +1765,10 @@ export default function ProposalDetailPage() {
                 <select
                   id="prop-bankDocument"
                   data-testid="input-proposal-bankDocument"
+                  disabled={isOrderLocked}
                   value={details.bankDocument?.trim() || DEFAULT_BANK_DOCUMENT}
                   onChange={(e) => updateDetail("bankDocument", e.target.value)}
-                  className={inputClass}
+                  className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
                 >
                   {BANK_DOCUMENT_OPTIONS.map((option) => (
                     <option key={option} value={option}>{option}</option>
@@ -1561,9 +1780,10 @@ export default function ProposalDetailPage() {
                 <select
                   id="prop-letterOfCredit"
                   data-testid="input-proposal-letterOfCredit"
+                  disabled={isOrderLocked}
                   value={details.letterOfCredit?.trim() || DEFAULT_LETTER_OF_CREDIT}
                   onChange={(e) => updateDetail("letterOfCredit", e.target.value)}
-                  className={inputClass}
+                  className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
                 >
                   {LETTER_OF_CREDIT_OPTIONS.map((option) => (
                     <option key={option} value={option}>{option}</option>
@@ -1610,64 +1830,46 @@ export default function ProposalDetailPage() {
                     </p>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOppSearch(details.customerCompany ?? "");
-                    setOppPickerOpen(true);
-                  }}
-                  data-testid="button-pull-opportunity-address"
-                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm border border-border bg-background px-2 text-[11px] font-medium hover:bg-muted"
-                >
-                  <Link2 aria-hidden="true" className="h-3 w-3" /> Pull from Opportunity
-                </button>
+                {!isOrderLocked && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOppSearch(details.customerCompany ?? "");
+                      setOppPickerOpen(true);
+                    }}
+                    data-testid="button-pull-opportunity-address"
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm border border-border bg-background px-2 text-[11px] font-medium hover:bg-muted"
+                  >
+                    <Link2 aria-hidden="true" className="h-3 w-3" /> Pull from Opportunity
+                  </button>
+                )}
               </div>
-              {(() => {
+              {!isOrderLocked && (() => {
                 const all = accountAddressesQuery.data?.addresses ?? [];
                 const invoiceAddrs = all.filter((a) => a.addressType === "Invoice");
                 const primaryAddrs = all.filter((a) => a.addressType === "Primary");
                 const billingAddrs = [...invoiceAddrs, ...primaryAddrs];
                 const hasAccount = Boolean(accountAddressesQuery.data?.accountId);
+                const billingPlaceholder = accountAddressesQuery.isLoading
+                  ? "Loading account billing addresses…"
+                  : !hasAccount
+                    ? "Pull from Opportunity to load Invoice / Primary addresses…"
+                    : billingAddrs.length === 0
+                      ? "No Invoice or Primary addresses found on account"
+                      : `Search & select Invoice / Primary address (${billingAddrs.length})…`;
                 return (
                   <div className="mt-3">
                     <label htmlFor="select-billing-address" className="mb-1 block text-[11px] font-medium text-muted-foreground">
                       Billing Address Lookup (Invoice / Primary)
                     </label>
-                    <select
+                    <AddressLookupCombobox
                       id="select-billing-address"
-                      data-testid="select-billing-address"
-                      value=""
-                      disabled={billingAddrs.length === 0}
-                      onChange={(e) => {
-                        const picked = billingAddrs.find((a) => a.id === e.target.value);
-                        if (picked) applyBillingAddress(picked);
-                      }}
-                      className={`${inputClass} cursor-pointer bg-muted/30 text-xs disabled:cursor-not-allowed disabled:opacity-70`}
-                    >
-                      <option value="">
-                        {accountAddressesQuery.isLoading
-                          ? "Loading account billing addresses…"
-                          : !hasAccount
-                            ? "Pull from Opportunity to load Invoice / Primary addresses…"
-                            : billingAddrs.length === 0
-                              ? "No Invoice or Primary addresses found on account"
-                              : `Select Invoice / Primary address (${billingAddrs.length})…`}
-                      </option>
-                      {invoiceAddrs.length > 0 && (
-                        <optgroup label="Invoice">
-                          {invoiceAddrs.map((a) => (
-                            <option key={a.id} value={a.id}>{formatAccountAddressOption(a)}</option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {primaryAddrs.length > 0 && (
-                        <optgroup label="Primary">
-                          {primaryAddrs.map((a) => (
-                            <option key={a.id} value={a.id}>{formatAccountAddressOption(a)}</option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
+                      testId="select-billing-address"
+                      addresses={billingAddrs}
+                      placeholder={billingPlaceholder}
+                      disabled={isOrderLocked || billingAddrs.length === 0}
+                      onSelect={applyBillingAddress}
+                    />
                   </div>
                 );
               })()}
@@ -1732,69 +1934,43 @@ export default function ProposalDetailPage() {
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">Required before creating an Order.</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={copyCustomerAddressToShipping}
-                  data-testid="button-copy-customer-address"
-                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm border border-border bg-background px-2 text-[11px] font-medium hover:bg-muted"
-                >
-                  <Copy aria-hidden="true" className="h-3 w-3" /> Copy Customer
-                </button>
+                {!isOrderLocked && (
+                  <button
+                    type="button"
+                    onClick={copyCustomerAddressToShipping}
+                    data-testid="button-copy-customer-address"
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm border border-border bg-background px-2 text-[11px] font-medium hover:bg-muted"
+                  >
+                    <Copy aria-hidden="true" className="h-3 w-3" /> Copy Customer
+                  </button>
+                )}
               </div>
-              {(() => {
+              {!isOrderLocked && (() => {
                 const all = accountAddressesQuery.data?.addresses ?? [];
                 const deliveryAddrs = all.filter((a) => a.addressType === "Delivery");
                 const altDeliveryAddrs = all.filter((a) => a.addressType === "Alternate Delivery");
-                const thirdPartyAddrs = all.filter((a) => a.addressType === "Third Party Shipping Address");
-                const shippingAddrs = [...deliveryAddrs, ...altDeliveryAddrs, ...thirdPartyAddrs];
+                const shippingAddrs = [...deliveryAddrs, ...altDeliveryAddrs];
                 const hasAccount = Boolean(accountAddressesQuery.data?.accountId);
+                const shippingPlaceholder = accountAddressesQuery.isLoading
+                  ? "Loading account shipping addresses…"
+                  : !hasAccount
+                    ? "Pull from Opportunity to load Delivery / Shipping addresses…"
+                    : shippingAddrs.length === 0
+                      ? "No Delivery or Shipping addresses found on account"
+                      : `Search & select Delivery / Shipping address (${shippingAddrs.length})…`;
                 return (
                   <div className="mt-3">
                     <label htmlFor="select-shipping-address" className="mb-1 block text-[11px] font-medium text-muted-foreground">
                       Shipping Address Lookup (Delivery / Shipping)
                     </label>
-                    <select
+                    <AddressLookupCombobox
                       id="select-shipping-address"
-                      data-testid="select-shipping-address"
-                      value=""
-                      disabled={shippingAddrs.length === 0}
-                      onChange={(e) => {
-                        const picked = shippingAddrs.find((a) => a.id === e.target.value);
-                        if (picked) applyDeliveryAddress(picked);
-                      }}
-                      className={`${inputClass} cursor-pointer bg-muted/30 text-xs disabled:cursor-not-allowed disabled:opacity-70`}
-                    >
-                      <option value="">
-                        {accountAddressesQuery.isLoading
-                          ? "Loading account shipping addresses…"
-                          : !hasAccount
-                            ? "Pull from Opportunity to load Delivery / Shipping addresses…"
-                            : shippingAddrs.length === 0
-                              ? "No Delivery or Shipping addresses found on account"
-                              : `Select Delivery / Shipping address (${shippingAddrs.length})…`}
-                      </option>
-                      {deliveryAddrs.length > 0 && (
-                        <optgroup label="Delivery">
-                          {deliveryAddrs.map((a) => (
-                            <option key={a.id} value={a.id}>{formatAccountAddressOption(a)}</option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {altDeliveryAddrs.length > 0 && (
-                        <optgroup label="Alternate Delivery">
-                          {altDeliveryAddrs.map((a) => (
-                            <option key={a.id} value={a.id}>{formatAccountAddressOption(a)}</option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {thirdPartyAddrs.length > 0 && (
-                        <optgroup label="Third Party Shipping Address">
-                          {thirdPartyAddrs.map((a) => (
-                            <option key={a.id} value={a.id}>{formatAccountAddressOption(a)}</option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
+                      testId="select-shipping-address"
+                      addresses={shippingAddrs}
+                      placeholder={shippingPlaceholder}
+                      disabled={isOrderLocked || shippingAddrs.length === 0}
+                      onSelect={applyDeliveryAddress}
+                    />
                   </div>
                 );
               })()}
@@ -1915,7 +2091,12 @@ export default function ProposalDetailPage() {
         {/* RIGHT 1/3: Revisions, Attachments, Sales Notes */}
         <div className="space-y-6">
           {/* ETO requests for this proposal (from the ETO Request app) */}
-          <ProposalEtoRequests proposalNumber={proposal.proposalNumber} />
+          <ProposalEtoRequests
+            proposalNumber={proposal.proposalNumber}
+            proposalId={proposalId}
+            canAttach={!isOrderLocked && !(auth.status === "signed-in" && auth.user.access === "read")}
+            onAttached={() => queryClient.invalidateQueries({ queryKey: [...PROPOSALS_QUERY_KEY, "detail", proposalId] })}
+          />
           {/* Revision History */}
           <section data-testid="proposal-revisions-section" className="rounded-md border border-border bg-card">
             <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3.5">
@@ -1928,43 +2109,71 @@ export default function ProposalDetailPage() {
               <p className="px-4 py-5 text-xs text-muted-foreground">No revisions recorded yet.</p>
             ) : (
               <ul className="divide-y divide-border">
-                {proposal.revisions.map((rev) => (
-                  <li key={rev.id} data-testid={`proposal-revision-${rev.revisionId}`} className="flex items-start justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-semibold">Rev {rev.revisionId}</span>
-                        {rev.revisionId === proposal.revisionId && (
-                          <span className="rounded-sm bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Current</span>
-                        )}
+                {proposal.revisions.map((rev) => {
+                  const sent = getRevisionSendInfo(rev, proposal);
+                  const hasSentInfo = Boolean(sent.sentTo || sent.sentDate || sent.sentAt || sent.sentEmail);
+                  return (
+                    <li key={rev.id} data-testid={`proposal-revision-${rev.revisionId}`} className="flex items-start justify-between gap-3 px-4 py-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-semibold">Rev {rev.revisionId}</span>
+                          {rev.revisionId === proposal.revisionId && (
+                            <span className="rounded-sm bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Current</span>
+                          )}
+                        </div>
+                        {rev.summary && <p className="mt-0.5 text-xs text-foreground">{rev.summary}</p>}
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {hasSentInfo
+                            ? <>
+                                Sent to: {sent.sentTo || "—"}
+                                {sent.sentAt
+                                  ? ` · ${formatDateTime(sent.sentAt)}`
+                                  : sent.sentDate
+                                    ? ` · ${sent.sentDate}`
+                                    : ""}
+                              </>
+                            : "Not sent"}
+                        </p>
                       </div>
-                      {rev.summary && <p className="mt-0.5 text-xs text-foreground">{rev.summary}</p>}
-                      {(() => {
-                        const sent = getRevisionSendInfo(rev, proposal);
-                        return (
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">
-                            {sent.sentTo || sent.sentDate || sent.sentAt
-                              ? <>
-                                  Sent to: {sent.sentTo || "—"}
-                                  {sent.sentAt
-                                    ? ` · ${formatDateTime(sent.sentAt)}`
-                                    : sent.sentDate
-                                      ? ` · ${sent.sentDate}`
-                                      : ""}
-                                </>
-                              : "Not sent"}
-                          </p>
-                        );
-                      })()}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openRevisionViewer(rev)}
-                      className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-border bg-background px-2 text-[11px] font-medium hover:bg-muted"
-                    >
-                      <Eye aria-hidden="true" className="h-3 w-3" /> View
-                    </button>
-                  </li>
-                ))}
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {hasSentInfo && (
+                          <button
+                            type="button"
+                            data-testid={`button-preview-sent-email-${rev.revisionId}`}
+                            onClick={() => {
+                              const email = sent.sentEmail;
+                              const toList = email?.to?.length
+                                ? email.to
+                                : (sent.sentTo ? sent.sentTo.split(/[,;]+/).map((s) => s.trim()).filter(Boolean) : []);
+                              setPreviewSentEmail({
+                                revisionId: rev.revisionId,
+                                from: email?.from ?? sent.sentFrom ?? null,
+                                to: toList,
+                                cc: email?.cc ?? [],
+                                subject: email?.subject,
+                                body: email?.body,
+                                attachments: email?.attachments ?? [],
+                                sentAt: email?.sentAt ?? sent.sentAt,
+                                sentDate: sent.sentDate,
+                                hasFullEmail: Boolean(email?.subject || email?.body),
+                              });
+                            }}
+                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm border border-border bg-background px-2 text-[11px] font-medium hover:bg-muted"
+                          >
+                            <Mail aria-hidden="true" className="h-3 w-3" /> Email
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openRevisionViewer(rev)}
+                          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm border border-border bg-background px-2 text-[11px] font-medium hover:bg-muted"
+                        >
+                          <Eye aria-hidden="true" className="h-3 w-3" /> View
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -1976,22 +2185,26 @@ export default function ProposalDetailPage() {
                 <Paperclip aria-hidden="true" className="h-4 w-4 text-sidebar-primary" />
                 Attachments ({proposal.attachments.length})
               </h2>
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => fileInputRef.current?.click()}
-                data-testid="button-upload-attachment"
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
-              >
-                <Upload aria-hidden="true" className="h-3 w-3" /> {uploading ? "Uploading…" : "Upload"}
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                className="hidden"
-                onChange={(e) => void handleFileSelection(e.target.files)}
-              />
+              {!isOrderLocked && (
+                <>
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => fileInputRef.current?.click()}
+                    data-testid="button-upload-attachment"
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
+                  >
+                    <Upload aria-hidden="true" className="h-3 w-3" /> {uploading ? "Uploading…" : "Upload"}
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => void handleFileSelection(e.target.files)}
+                  />
+                </>
+              )}
             </div>
             {uploadError && (
               <p role="alert" className="px-4 pt-3 text-xs text-destructive">{uploadError}</p>
@@ -2005,33 +2218,48 @@ export default function ProposalDetailPage() {
                 {proposal.attachments.map((att) => (
                   <li key={att.id} data-testid={`proposal-attachment-${att.id}`} className="flex items-center justify-between gap-2 px-4 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <a
-                        href={attachmentDownloadUrl(att.downloadPath)}
-                        className="block truncate text-xs font-medium text-foreground hover:text-primary hover:underline"
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAttachment(att)}
+                        className="block w-full cursor-pointer truncate text-left text-xs font-medium text-foreground hover:text-primary hover:underline"
                       >
                         {att.fileName}
-                      </a>
+                      </button>
                       <p className="text-[11px] text-muted-foreground">
                         {formatBytes(att.sizeBytes)} · {formatDateTime(att.createdAt)}
                         {att.uploadedBy ? ` · ${att.uploadedBy}` : ""}
                       </p>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        aria-label={`Preview ${att.fileName}`}
+                        title="Preview"
+                        data-testid={`button-preview-attachment-${att.id}`}
+                        onClick={() => setPreviewAttachment(att)}
+                        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <Eye aria-hidden="true" className="h-3.5 w-3.5" />
+                      </button>
                       <a
                         href={attachmentDownloadUrl(att.downloadPath)}
                         aria-label={`Download ${att.fileName}`}
+                        title="Download"
                         className="inline-flex h-7 w-7 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         <Download aria-hidden="true" className="h-3.5 w-3.5" />
                       </a>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${att.fileName}`}
-                        onClick={() => deleteAttachmentMutation.mutate(att.id)}
-                        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                      </button>
+                      {!isOrderLocked && (
+                        <button
+                          type="button"
+                          aria-label={`Delete ${att.fileName}`}
+                          title="Delete"
+                          onClick={() => deleteAttachmentMutation.mutate(att.id)}
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        >
+                          <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -2046,21 +2274,24 @@ export default function ProposalDetailPage() {
                 <MessageSquarePlus aria-hidden="true" className="h-4 w-4 text-sidebar-primary" />
                 Sales Notes ({proposal.notes.length})
               </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setSalesOrderNoteId("");
-                  setNotesType("");
-                  setNoteRestrictions("");
-                  setNoteDetails("");
-                  setNoteError(null);
-                  setNoteModalOpen(true);
-                }}
-                data-testid="button-add-sales-note"
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                Add Note
-              </button>
+              {!isOrderLocked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingNoteId(null);
+                    setSalesOrderNoteId("");
+                    setNotesType("");
+                    setNoteRestrictions("");
+                    setNoteDetails("");
+                    setNoteError(null);
+                    setNoteModalOpen(true);
+                  }}
+                  data-testid="button-add-sales-note"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  Add Note
+                </button>
+              )}
             </div>
             {proposal.notes.length === 0 ? (
               <p className="px-4 py-5 text-xs text-muted-foreground">No sales notes yet.</p>
@@ -2072,14 +2303,37 @@ export default function ProposalDetailPage() {
                       <p className="text-xs text-foreground whitespace-pre-wrap break-words flex-1">
                         {note.details?.trim() ? note.details : note.salesOrderNoteId}
                       </p>
-                      <button
-                        type="button"
-                        aria-label="Delete sales note"
-                        onClick={() => deleteNoteMutation.mutate(note.rowid)}
-                        className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        <Trash2 aria-hidden="true" className="h-3 w-3" />
-                      </button>
+                      {!isOrderLocked && (
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label="Edit sales note"
+                            title="Edit sales note"
+                            data-testid={`button-edit-sales-note-${note.rowid}`}
+                            onClick={() => {
+                              setEditingNoteId(note.rowid);
+                              setSalesOrderNoteId(note.salesOrderNoteId ?? "");
+                              setNotesType(note.notesType ?? "");
+                              setNoteRestrictions(note.restrictions ?? "");
+                              setNoteDetails(note.details ?? "");
+                              setNoteError(null);
+                              setNoteModalOpen(true);
+                            }}
+                            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                          >
+                            <Pencil aria-hidden="true" className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Delete sales note"
+                            title="Delete sales note"
+                            onClick={() => deleteNoteMutation.mutate(note.rowid)}
+                            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          >
+                            <Trash2 aria-hidden="true" className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                     <p className="mt-1.5 text-[11px] text-muted-foreground">
                       {formatDateTime(note.createdOn)}
@@ -2092,19 +2346,24 @@ export default function ProposalDetailPage() {
         </div>
       </div>
 
-      {/* Add Sales Note dialog */}
+      {/* Add / Edit Sales Note dialog */}
       <Dialog
         open={noteModalOpen}
         onOpenChange={(open) => {
           setNoteModalOpen(open);
-          if (!open) setNoteError(null);
+          if (!open) {
+            setEditingNoteId(null);
+            setNoteError(null);
+          }
         }}
       >
         <DialogContent className="sm:max-w-lg" data-testid="dialog-add-sales-note">
           <DialogHeader>
-            <DialogTitle>Add Sales Note</DialogTitle>
+            <DialogTitle>{editingNoteId !== null ? "Edit Sales Note" : "Add Sales Note"}</DialogTitle>
             <DialogDescription>
-              Enter the sales order note details for this proposal.
+              {editingNoteId !== null
+                ? "Update the sales order note details for this proposal."
+                : "Enter the sales order note details for this proposal."}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -2112,7 +2371,7 @@ export default function ProposalDetailPage() {
             onSubmit={(event) => {
               event.preventDefault();
               if (!salesOrderNoteId.trim()) {
-                setNoteError("Sales Order Note Id is required.");
+                setNoteError("Sales Note Description is required.");
                 return;
               }
               if (!notesType.trim()) {
@@ -2120,12 +2379,16 @@ export default function ProposalDetailPage() {
                 return;
               }
               setNoteError(null);
-              addNoteMutation.mutate();
+              if (editingNoteId !== null) {
+                updateNoteMutation.mutate(editingNoteId);
+              } else {
+                addNoteMutation.mutate();
+              }
             }}
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[160px_1fr] sm:items-center">
               <label htmlFor="sales-order-note-id" className="flex items-center justify-between text-xs font-medium text-foreground">
-                <span>Sales Order Note Id</span>
+                <span>Sales Note Description</span>
                 <span className="text-destructive ml-1" aria-hidden="true">*</span>
               </label>
               <input
@@ -2137,7 +2400,7 @@ export default function ProposalDetailPage() {
                   setSalesOrderNoteId(e.target.value);
                   if (noteError) setNoteError(null);
                 }}
-                placeholder="Enter Sales Order Note Id"
+                placeholder="Enter Sales Note Description"
                 data-testid="input-sales-order-note-id"
                 className={inputClass}
               />
@@ -2212,18 +2475,25 @@ export default function ProposalDetailPage() {
             <DialogFooter>
               <button
                 type="button"
-                onClick={() => setNoteModalOpen(false)}
+                onClick={() => {
+                  setNoteModalOpen(false);
+                  setEditingNoteId(null);
+                }}
                 className="inline-flex h-8 cursor-pointer items-center rounded-sm border border-border px-3 text-xs font-medium text-foreground hover:bg-muted"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={addNoteMutation.isPending}
+                disabled={addNoteMutation.isPending || updateNoteMutation.isPending}
                 data-testid="button-save-sales-note"
                 className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {addNoteMutation.isPending ? "Saving…" : "Save Note"}
+                {addNoteMutation.isPending || updateNoteMutation.isPending
+                  ? "Saving…"
+                  : editingNoteId !== null
+                    ? "Save Changes"
+                    : "Save Note"}
               </button>
             </DialogFooter>
           </form>
@@ -2445,11 +2715,15 @@ export default function ProposalDetailPage() {
             setFinalizeOpen(false);
             setSaveMessage(poCount > 0 ? "Finalized & Accepted — PO & PDF attached" : "Finalized & Accepted — PDF attached");
             setTimeout(() => setSaveMessage(null), 5000);
+            // The ETO Request summaries go with the accepted proposal (and so to the F&O sales order).
+            attachEtoSummaries(proposalId)
+              .then((r) => { if (r.attached.length) queryClient.invalidateQueries({ queryKey: [...PROPOSALS_QUERY_KEY, "detail", proposalId] }); })
+              .catch(() => undefined);
           }}
         />
       )}
 
-      {createOrderOpen && details && (
+      {!isOrderLocked && createOrderOpen && details && (
         <CreateOrderDialog
           proposal={proposal}
           details={details}
@@ -2490,7 +2764,147 @@ export default function ProposalDetailPage() {
         />
       )}
 
-      {agencySheetOpen && details && (
+      <Dialog
+        open={pendingAction !== null}
+        onOpenChange={(open) => {
+          if (!open && !saveMutation.isPending) setPendingAction(null);
+        }}
+      >
+        <DialogContent data-testid="dialog-unsaved-changes" className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle aria-hidden="true" className="h-4 w-4 text-amber-600" />
+              Unsaved Changes
+            </DialogTitle>
+            <DialogDescription>
+              You have unsaved changes on this proposal. Would you like to save your changes before continuing to{" "}
+              <strong className="text-foreground">{pendingAction?.label}</strong>?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:justify-end">
+            <button
+              type="button"
+              disabled={saveMutation.isPending}
+              onClick={() => setPendingAction(null)}
+              data-testid="button-unsaved-cancel"
+              className="h-9 cursor-pointer rounded-sm border border-border px-3.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={saveMutation.isPending}
+              onClick={handleContinueWithoutSavingPending}
+              data-testid="button-unsaved-continue"
+              className="h-9 cursor-pointer rounded-sm border border-border bg-card px-3.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
+            >
+              Continue without Saving
+            </button>
+            <button
+              type="button"
+              disabled={saveMutation.isPending}
+              onClick={() => void handleSaveAndContinuePending()}
+              data-testid="button-unsaved-save-and-continue"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              <Save aria-hidden="true" className="h-3.5 w-3.5" />
+              {saveMutation.isPending ? "Saving…" : "Save & Continue"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={previewSentEmail !== null}
+        onOpenChange={(open) => {
+          if (!open) setPreviewSentEmail(null);
+        }}
+      >
+        <DialogContent data-testid="dialog-sent-email-preview" className="sm:max-w-xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Mail aria-hidden="true" className="h-4 w-4 text-primary" />
+              Sent Email Preview — Rev {previewSentEmail?.revisionId}
+            </DialogTitle>
+            <DialogDescription>
+              {proposal.proposalNumber} · {details.customerCompany || "—"}
+            </DialogDescription>
+          </DialogHeader>
+          {previewSentEmail && (
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-[72px_1fr] gap-y-1.5 rounded-sm border border-border bg-muted/20 p-3">
+                {previewSentEmail.from && (
+                  <>
+                    <span className="font-medium text-muted-foreground">From:</span>
+                    <span className="text-foreground break-all">{previewSentEmail.from}</span>
+                  </>
+                )}
+                <span className="font-medium text-muted-foreground">To:</span>
+                <span className="text-foreground break-all">
+                  {previewSentEmail.to.length > 0 ? previewSentEmail.to.join(", ") : "—"}
+                </span>
+                {previewSentEmail.cc.length > 0 && (
+                  <>
+                    <span className="font-medium text-muted-foreground">CC:</span>
+                    <span className="text-foreground break-all">{previewSentEmail.cc.join(", ")}</span>
+                  </>
+                )}
+                <span className="font-medium text-muted-foreground">Sent:</span>
+                <span className="text-foreground">
+                  {previewSentEmail.sentAt
+                    ? formatDateTime(previewSentEmail.sentAt)
+                    : previewSentEmail.sentDate || "—"}
+                </span>
+                {previewSentEmail.subject && (
+                  <>
+                    <span className="font-medium text-muted-foreground">Subject:</span>
+                    <span className="font-semibold text-foreground">{previewSentEmail.subject}</span>
+                  </>
+                )}
+              </div>
+
+              {previewSentEmail.attachments.length > 0 && (
+                <div className="rounded-sm border border-border bg-muted/10 p-3">
+                  <p className="mb-1.5 flex items-center gap-1.5 font-semibold text-foreground">
+                    <Paperclip aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
+                    Attachments ({previewSentEmail.attachments.length})
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {previewSentEmail.attachments.map((fileName, idx) => (
+                      <span
+                        key={`${fileName}-${idx}`}
+                        className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-0.5 text-[11px] text-foreground"
+                      >
+                        <Paperclip aria-hidden="true" className="h-3 w-3 text-muted-foreground" />
+                        {fileName}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {previewSentEmail.hasFullEmail ? (
+                <div className="rounded-sm border border-border bg-background p-3.5">
+                  <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">
+                    {previewSentEmail.body || "—"}
+                  </p>
+                </div>
+              ) : (
+                <p className="rounded-sm border border-dashed border-border bg-muted/20 px-3 py-2.5 text-[11px] text-muted-foreground">
+                  Full email subject and message body were not stored for emails sent before this update. Emails sent going forward will display their full preview here.
+                </p>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <AttachmentPreviewDialog
+        attachment={previewAttachment}
+        onClose={() => setPreviewAttachment(null)}
+      />
+
+      {showOrderAgencySheet && agencySheetOpen && details && (
         <OrderAgencySheetViewer
           open={agencySheetOpen}
           onClose={() => setAgencySheetOpen(false)}

@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import { appUsersTable, db, getAzureCrmPool, pool, proposalsTable } from "@workspace/db";
 import { callEtoApp, EtoAppError, etoAppConfigured, etoAppUrl, type EtoFormOptions, type EtoRequestSummary } from "../lib/eto-app";
+import { isProposalOrderedOrLinkedToFo, proposalLockedErrorMessage } from "../lib/proposal-lock";
 
 /**
  * New ETO Request inside the Quote Configurator. The request is created and submitted to ART by the
@@ -115,6 +116,10 @@ router.post("/eto/requests", async (req, res, next) => {
     }
     const [proposal] = await db.select().from(proposalsTable).where(eq(proposalsTable.id, proposalId)).limit(1);
     if (!proposal) { res.status(404).json({ error: "Proposal not found" }); return; }
+    if (isProposalOrderedOrLinkedToFo(proposal)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(proposal), locked: true });
+      return;
+    }
 
     const creatorId = proposal.createdByUserId ?? (Number.isInteger(Number(body.userId)) ? Number(body.userId) : null);
     const [creator] = creatorId ? await db.select().from(appUsersTable).where(eq(appUsersTable.id, creatorId)).limit(1) : [];

@@ -338,20 +338,20 @@
           <tr>
             <td><strong>Proposals Grid</strong><br/><code>/proposals</code></td>
             <td>List / Filter Form</td>
-            <td>Paginated proposals grid with global search, per-column filters, status filtering, Excel export, and navigation to Proposal Detail.</td>
+            <td>Paginated proposals grid with global search, segmented lifecycle tabs (<strong>Open Proposals</strong>, <strong>Activated</strong>, <strong>All Proposals</strong>, <strong>Archived Proposals</strong>), per-column filters, Excel export (honoring the active view tab), and navigation to Proposal Detail.</td>
             <td><strong>Read:</strong> <code>d365fo.proposals</code></td>
           </tr>
           <tr>
             <td><strong>Proposal Detail Form</strong><br/><code>/proposals/:id</code></td>
             <td>Multi-Tab Edit Form</td>
-            <td>Edits proposal header, commercial terms (Terms Warranty, Warranty Period, Shipping Documents, Bank Document, Letter of Credit), Customer &amp; Shipping addresses, internal notes, Sales Order Notes, and file attachments. Supports saving revisions, printing, emailing, accepting, and creating orders.</td>
-            <td><strong>Read/Write:</strong> <code>d365fo.proposals</code>, <code>d365fo.proposal_revisions</code>, <code>d365fo.proposal_attachments</code>, <code>d365fo.proposal_notes</code>, <code>crm.quote_salesordernotes</code><br/><strong>Read:</strong> <code>crm.vw_open_opportunities</code>, <code>crm.vw_account_customeraddress</code>, <code>d365fo.vw_proposal_salesgroup_list</code>, <code>d365fo.vw_proposal_term_options</code>, <code>crm.fn_prospect_term_options</code></td>
+            <td>Edits proposal header (including auto-derived <strong>Sales Pool</strong> and Delivery-Address-driven <strong>Named Place</strong>), commercial terms (Terms Warranty, Warranty Period, Shipping Documents, Bank Document, Letter of Credit), Customer &amp; Shipping addresses (with Customer &amp; AX-mapped lock rules), Sales Order Notes, and Azure Blob Storage attachments. Supports saving revisions, Order Agency Sheet, live Microsoft Graph email, Finalize &amp; Accept, and Create Order in Dynamics 365 F&amp;O.</td>
+            <td><strong>Read/Write:</strong> <code>d365fo.proposals</code>, <code>d365fo.proposal_revisions</code>, <code>d365fo.proposal_attachments</code>, <code>crm.quote_salesordernotes</code>, <code>app.fo_sales_orders</code><br/><strong>Read:</strong> <code>crm.vw_open_opportunities</code>, <code>crm.vw_proposal_opportunities</code>, <code>crm.vw_account_customeraddress</code>, <code>d365fo.vw_proposal_salesgroup_list</code>, <code>d365fo.vw_proposal_term_options</code>, <code>crm.fn_prospect_term_options</code></td>
           </tr>
           <tr>
-            <td><strong>Proposal Lifecycle Dialogs</strong><br/><em>Send Email, Mark Sent, Finalize &amp; Accept, Create Order, Print Options, Opportunity Picker</em></td>
+            <td><strong>Proposal Lifecycle Dialogs</strong><br/><em>Send Email (Microsoft Graph), Activate, Finalize &amp; Accept, Create Order (D365 F&amp;O), Print Options, Opportunity Picker</em></td>
             <td>Modal Dialog Forms</td>
-            <td>Handles emailing proposals, updating proposal status (<code>draft</code> → <code>sent</code> → <code>accepted</code> → <code>order_created</code>), validating shipping address &amp; PO attachment before acceptance, configuring print options, and linking/pulling an Opportunity.</td>
-            <td><strong>Read/Write:</strong> <code>d365fo.proposals</code>, <code>d365fo.proposal_revisions</code>, <code>d365fo.proposal_attachments</code><br/><strong>Read:</strong> <code>crm.vw_open_opportunities</code>, <code>crm.vw_account_customeraddress</code></td>
+            <td>Sends live Microsoft 365 emails via Microsoft Graph API with real PDF &amp; Azure Blob attachments; transitions status (<code>draft</code> → <code>sent</code> [Active] → <code>accepted</code> → <code>ordered</code> / <code>archived</code>); Finalize &amp; Accept requires Requested/Confirmed Ship Dates and Customer Reference / RFQ (PO Number) and auto-creates the Shipping Documents Sales Order Note; Create Order validates F&amp;O readiness and creates Header, Notes, Charges, Lines, and SO File attachments directly in Dynamics 365 F&amp;O (UAT / PROD).</td>
+            <td><strong>Read/Write:</strong> <code>d365fo.proposals</code>, <code>d365fo.proposal_revisions</code>, <code>d365fo.proposal_attachments</code>, <code>crm.quote_salesordernotes</code>, <code>app.fo_sales_orders</code><br/><strong>Read:</strong> <code>crm.vw_open_opportunities</code>, <code>crm.vw_proposal_opportunities</code>, <code>crm.vw_account_customeraddress</code>, Dynamics 365 F&amp;O OData</td>
           </tr>
           <tr>
             <td><strong>Opportunities Grid &amp; Detail</strong><br/><code>/opportunities</code><br/><code>/opportunities/:id</code></td>
@@ -440,8 +440,9 @@
         <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
         <tbody>
           <tr><td><code>id</code></td><td>serial (integer)</td><td>PK</td><td>Internal proposal ID.</td></tr>
-          <tr><td><code>proposal_number</code></td><td>text</td><td>NOT NULL, indexed</td><td>Human-readable proposal identifier (e.g., <code>P-XXXXXX</code>).</td></tr>
+          <tr><td><code>proposal_number</code></td><td>text</td><td>NOT NULL, indexed</td><td>Human-readable proposal identifier (<code>DRAFT-…</code> promoted to 10-character <code>P-XXXXXXXXXX</code> on Activate / Send Email).</td></tr>
           <tr><td><code>revision_id</code></td><td>integer</td><td>NOT NULL, default 1</td><td>Current revision counter, incremented on saved revisions.</td></tr>
+          <tr><td><code>opportunityid</code></td><td>uuid</td><td>Nullable, indexed</td><td>CRM Opportunity UUID (matching <code>crm.vw_proposal_opportunities.opportunityid</code>), persisted automatically on create, update, and revision.</td></tr>
           <tr><td><code>customer_company</code></td><td>text</td><td>NOT NULL</td><td>Customer / account company name.</td></tr>
           <tr><td><code>end_user</code></td><td>text</td><td>Nullable</td><td>End user name when different from customer company.</td></tr>
           <tr><td><code>prepared_by</code></td><td>text</td><td>Nullable</td><td>Salesperson name who prepared the proposal.</td></tr>
@@ -617,6 +618,20 @@
           <tr><td><code>part_prices.sort_order</code></td><td>integer</td><td>NOT NULL</td><td>Configuration sort order.</td></tr>
         </tbody>
       </table>
+
+      <h3><code>app.fo_sales_orders</code> <span class="badge badge-rw">Read / Write</span></h3>
+      <p class="lead">Tracks Dynamics 365 F&amp;O Sales Order creation progress per proposal and per F&amp;O environment (<code>base_url</code>), enabling resumable Continue without duplicate writes and keeping UAT and PROD orders separate.</p>
+      <table>
+        <thead><tr><th style="width:24%">Column</th><th style="width:18%">Type</th><th style="width:14%">Constraints</th><th style="width:44%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>proposal_id</code>, <code>base_url</code></td><td>integer, text</td><td>Composite PK</td><td>Proposal ID and target F&amp;O OData base URL (UAT vs PROD).</td></tr>
+          <tr><td><code>environment</code>, <code>data_area_id</code></td><td>text, text</td><td>NOT NULL</td><td>Environment label (<code>UAT</code> / <code>PROD</code>) and F&amp;O company (<code>TOUS</code>, <code>TOUK</code>, <code>TOIN</code>, <code>TOCN</code>).</td></tr>
+          <tr><td><code>sales_order_number</code></td><td>text</td><td>Nullable</td><td>F&amp;O Sales Order number returned after header creation.</td></tr>
+          <tr><td><code>status</code></td><td>text</td><td>NOT NULL</td><td><code>in_progress</code>, <code>completed</code>, or <code>failed</code>.</td></tr>
+          <tr><td><code>done</code></td><td>jsonb</td><td>NOT NULL</td><td>Step progress (<code>step</code>, <code>totals</code>, <code>headerTried</code>, completed <code>notes[]</code>, <code>charges[]</code>, <code>lines[]</code>, <code>files[]</code>).</td></tr>
+          <tr><td><code>last_error</code>, <code>created_by</code>, <code>updated_at</code></td><td>text, text, timestamptz</td><td>Nullable / NOT NULL</td><td>Last F&amp;O OData error message, initiating user name, and last update timestamp.</td></tr>
+        </tbody>
+      </table>
     </section>
 
     <!-- SECTION 4: READ-ONLY VIEWS & EXTERNAL TABLES -->
@@ -676,6 +691,17 @@
         <tbody>
           <tr><td><code>d365fo.vw_proposal_salesgroup_list</code></td><td><code>salesgroup</code>, <code>salesgroup_display</code> — populates the Sales Group dropdown when creating/editing proposals for Prospect accounts.</td></tr>
           <tr><td><code>d365fo.vw_proposal_term_options</code> &amp; <code>crm.fn_prospect_term_options</code></td><td><code>term_type</code>, <code>code</code>, <code>description</code>, <code>company</code> — populates Payment Term, Delivery Term, Mode of Delivery, and Method of Payment dropdowns.</td></tr>
+        </tbody>
+      </table>
+
+      <h3><code>crm.vw_proposal_opportunities</code> <span class="badge badge-ro">Read-Only View</span></h3>
+      <p class="lead">Proposal-to-F&amp;O enrichment view joined by <code>d365fo.proposals.opportunityid</code> for Dynamics 365 F&amp;O readiness checks and Sales Order mapping.</p>
+      <table>
+        <thead><tr><th style="width:28%">Key Fields</th><th style="width:72%">Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>opportunityid</code></td><td>CRM Opportunity UUID matching <code>d365fo.proposals.opportunityid</code>.</td></tr>
+          <tr><td>Contact &amp; AX Status</td><td><code>cf_mappedtoax</code>, <code>contact_ax_status</code>, <code>cf_contactnumber</code> (verified against F&amp;O <code>ContactPersons</code> before sending <code>ContactPersonId</code>).</td></tr>
+          <tr><td>Customer Group &amp; Support</td><td>Company customer group (<code>cf_customergroupus/uk/in/cn</code>, with fallback to F&amp;O <code>CustomersV3.CustomerGroupId</code>) and <code>toadditionalsupport</code>.</td></tr>
         </tbody>
       </table>
 

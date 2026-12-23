@@ -10,6 +10,8 @@
  *   lines   SalesOrderLinesV3                     (every other non-Optional line)
  */
 
+import { extractFoSalesOrder } from "./proposal-lock";
+
 export const FO_ENTITIES = {
   header: "SalesOrderHeadersV2",
   notes: "SalesOrderHeaderDocumentAttachments",
@@ -63,6 +65,18 @@ export type FoLookups = {
     additionalSupport: number | null; contactMapped: boolean | null; customerGroup: string | null;
     /** contact_ax_status and cf_contactnumber (the contact's number in F&O) from the same view. */
     contactAxStatus?: string | null; contactNumber?: string | null;
+    /** Who was checked ("Bobby Tait <bt@…>"), the raw cf_mappedtoax value, where it was read, and why no contact. */
+    contactLabel?: string | null; contactMappedRaw?: string | null; contactSource?: string | null; contactNote?: string | null;
+    opportunityName?: string | null;
+    contactNumberColumns?: string[];
+  } | null;
+  /**
+   * The order's contact, read live from crm.contact (the contact selected on the proposal, else the
+   * opportunity's contact). undefined = not looked up.
+   */
+  contact?: {
+    source: "proposal" | "opportunity" | null; contactId: string | null; label: string | null;
+    mapped: boolean; mappedRaw: string | null; number: string | null; numberColumn: string | null; problem: string | null;
   } | null;
   /** Why the opportunity row was not read (shown in the contact check). */
   opportunityNote?: string | null;
@@ -252,7 +266,10 @@ export function buildFoPlan(p: FoProposal, lk: FoLookups): FoPlan {
   // ContactPersonId: cf_contactnumber, sent only when F&O has that contact person for this customer (F&O refuses
   // any other value and stops the order); otherwise the order goes without it, with the contact's name, email
   // and phone, and a warning says why.
-  const contactNumber = str(lk.opportunity?.contactNumber);
+  // From crm.contact when that check ran (only a valid contact's number), else from the view.
+  const contactNumber = lk.contact !== undefined
+    ? (lk.contact && !lk.contact.problem && lk.contact.mapped ? str(lk.contact.number) : "")
+    : str(lk.opportunity?.contactNumber);
   const customerParty = str(lk.foCustomer?.partyNumber);
   const fc = lk.foContact;
   const contactProblem = !contactNumber ? null
@@ -263,8 +280,18 @@ export function buildFoPlan(p: FoProposal, lk: FoLookups): FoPlan {
             ? `contact person ${contactNumber}${fc.name ? ` (${fc.name})` : ""} belongs to party ${fc.associatedPartyNumber}, not to customer ${str(d.accountNumber)} (party ${customerParty})`
             : null;
   const contactPersonId = contactNumber && !contactProblem ? contactNumber : null;
-  check("status", p.status === "accepted" || p.status === "ordered", "Proposal is Accepted",
-    `Status is "${p.status}". Finalize & Accept the proposal first.`);
+  const linkedFoOrder = extractFoSalesOrder(d);
+  check("status", p.status === "accepted", "Proposal is Accepted",
+    p.status === "ordered"
+      ? "Proposal is already Ordered. A new sales order cannot be created."
+      : `Status is "${p.status}". Finalize & Accept the proposal first.`);
+  if (linkedFoOrder) {
+    const label = [linkedFoOrder.environment, linkedFoOrder.salesOrderNumber, linkedFoOrder.dataAreaId ? `· ${linkedFoOrder.dataAreaId}` : null]
+      .filter(Boolean)
+      .join(" ");
+    check("already-ordered", false, "Proposal is not linked to an F&O sales order yet",
+      `Already linked to F&O Sales Order ${label}. A new sales order cannot be created.`);
+  }
   check("company", Boolean(dataAreaId), "Company (US / UK / IN / CN) is known",
     `Company code "${str(d.companyCode) || "empty"}" does not match TOUS, TOUK, TOIN or TOCN.`);
   check("customer", str(d.customerProspect).toLowerCase() === "customer" && Boolean(str(d.accountNumber)),
@@ -286,15 +313,28 @@ export function buildFoPlan(p: FoProposal, lk: FoLookups): FoPlan {
   check("delivery-address", d.shippingMappedToAx === true && Boolean(str(d.shippingLocationId)),
     "Delivery address is mapped to F&O",
     !str(d.shippingLocationId) ? "The selected Delivery address has no F&O location id (cf_axrecid)." : "The selected Delivery address is not mapped to AX (cf_mappedtoax is not Yes).");
-  if (!lk.opportunityColumns.contactMapped) {
+  if (lk.contact !== undefined) {
+    // The contact selected on the proposal (else the opportunity's contact), read live from crm.contact.
+    const c = lk.contact;
+    const who = c?.label ?? "The contact";
+    const from = c?.source === "opportunity" ? " (the opportunity's contact; none is selected on the proposal)" : "";
+    check("contact", Boolean(c && !c.problem && c.mapped && c.number), `Contact${c?.label ? ` ${c.label}` : ""} is mapped to F&O`,
+      !c ? "The contact could not be read from crm.contact."
+        : c.problem ? c.problem
+          : !c.mapped ? `${who}${from}: not mapped to F&O in crm.contact (cf_mappedtoax is ${c.mappedRaw ?? "empty"}, must be True).`
+            : `${who}${from}: ${c.numberColumn ?? "the contact number"} is empty in crm.contact for company ${dataAreaId ?? str(d.companyCode)}.`);
+  } else if (!lk.opportunityColumns.contactMapped) {
     check("contact", false, "Contact is mapped to F&O", "crm.vw_proposal_opportunities has no contact-mapped column, so this could not be checked.", "warning");
   } else {
     const o = lk.opportunity;
-    const status = o?.contactAxStatus ? ` (contact_ax_status: ${o.contactAxStatus})` : "";
-    check("contact", o?.contactMapped === true && Boolean(o.contactNumber), "Contact is mapped to F&O",
+    const who = o?.contactLabel ? `${o.contactLabel}: ` : "";
+    const status = o?.contactAxStatus ? `, contact_ax_status ${o.contactAxStatus}` : "";
+    const raw = o?.contactMappedRaw ? `"${o.contactMappedRaw}"` : "empty";
+    check("contact", o?.contactMapped === true && Boolean(o.contactNumber), `Contact${o?.contactLabel ? ` ${o.contactLabel}` : ""} is mapped to F&O`,
       !o ? (lk.opportunityNote || "The proposal's opportunity was not found in crm.vw_proposal_opportunities.")
-        : o.contactMapped !== true ? `The contact is not mapped to F&O: cf_mappedtoax is not Yes${status}.`
-          : `The contact has no F&O contact number (cf_contactnumber is empty)${status}.`);
+        : o.contactNote ? o.contactNote
+          : o.contactMapped !== true ? `${who}not mapped to F&O (cf_mappedtoax is ${raw}${status}, read from ${o.contactSource ?? "CRM"}${o.opportunityName ? ` for opportunity ${o.opportunityName}` : ""}).`
+            : `${who}no F&O contact number (${o.contactNumberColumns?.length ? o.contactNumberColumns.join(" and ") : "cf_contactnumber"} ${o.contactNumberColumns && o.contactNumberColumns.length > 1 ? "are" : "is"} empty${status}${o.contactSource ? `, read from ${o.contactSource}` : ""}).`);
   }
   const contactPhone = str(d.contactPhone) || str(d.contactMobile);
   const missingContact = [

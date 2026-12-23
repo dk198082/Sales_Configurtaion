@@ -12,6 +12,7 @@ import opportunitiesRouter from "./opportunities";
 import etoRequestsRouter from "./eto-requests";
 import salesGroupsRouter from "./sales-groups";
 import foOrdersRouter from "./fo-orders";
+import etoSummariesRouter from "./eto-summaries";
 
 const router: IRouter = Router();
 
@@ -25,6 +26,7 @@ router.use(opportunitiesRouter);
 router.use(etoRequestsRouter);
 router.use(salesGroupsRouter);
 router.use(foOrdersRouter);
+router.use(etoSummariesRouter);
 router.use(partsRouter);
 router.use(templatesRouter);
 router.use(softwarePackagesRouter);

@@ -19,6 +19,7 @@ import {
   WARRANTY_TERMS_OPTIONS, warrantyTermsFromUsUkIn, type QuoteDocumentDetails,
 } from "@/lib/quote-document";
 import { getCustomerLockState } from "@/lib/quote-customer-lock";
+import { ContactLookupCombobox } from "@/components/contact-lookup-combobox";
 
 type FieldSpec = {
   name: keyof QuoteDocumentDetails;
@@ -113,6 +114,7 @@ export function QuoteOrderDetails() {
       customerId: accountContactsQuery.data?.accountId ?? current.customerId,
       accountTelephone1: fallbackAccountPhone || current.accountTelephone1,
       contactName: contact.fullName,
+      contactId: contact.id,
       contactEmail: contact.email ?? "",
       contactPhone: contact.mobilePhone || fallbackAccountPhone || "",
     }));
@@ -222,27 +224,19 @@ export function QuoteOrderDetails() {
         )}
       </div>
       {name === "contactName" && contacts.length > 0 && (
-        <select
-          aria-label="Select contact linked to account"
-          data-testid="select-order-account-contact"
-          value={
-            contacts.find(
-              (c) => c.fullName.toLowerCase() === (details.contactName ?? "").trim().toLowerCase(),
-            )?.id ?? ""
+        <ContactLookupCombobox
+          testId="select-order-account-contact"
+          contacts={contacts}
+          selectedId={
+            contacts.find((c) => c.id === (details as { contactId?: string }).contactId)?.id
+            ?? contacts.find(
+              (c) => c.fullName.toLowerCase() === (details.contactName ?? "").trim().toLowerCase()
+                || (c.email && c.email.toLowerCase() === (details.contactEmail ?? "").trim().toLowerCase()),
+            )?.id
+            ?? null
           }
-          onChange={(e) => {
-            const picked = contacts.find((c) => c.id === e.target.value);
-            if (picked) selectAccountContact(picked);
-          }}
-          className="mb-1.5 w-full cursor-pointer rounded-sm border border-input bg-muted/30 px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <option value="">Select contact from account…</option>
-          {contacts.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.fullName}{c.email ? ` (${c.email})` : ""}
-            </option>
-          ))}
-        </select>
+          onSelect={(picked) => selectAccountContact(picked)}
+        />
       )}
       {effectiveKind === "select" ? (
         <select id={id} data-testid={`input-order-${name}`} value={value} onChange={onChange} className={className}>

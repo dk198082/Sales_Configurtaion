@@ -21,6 +21,7 @@ import {
   UploadTooLargeError,
   uploadAttachmentStream,
 } from "../lib/attachment-storage";
+import { parsePoDocument } from "../lib/po-parser";
 import {
   isAgentSellingEntity,
   isValidEmail,
@@ -33,6 +34,7 @@ import {
 } from "../lib/proposal-email";
 import { authDisabled } from "../lib/auth";
 import { resolveNamedPlaceOnActivate } from "../lib/proposal-named-place";
+import { isProposalOrderedOrLinkedToFo, proposalLockedErrorMessage } from "../lib/proposal-lock";
 import { signedInUser } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -285,10 +287,28 @@ function serializeRevision(row: typeof proposalRevisionsTable.$inferSelect) {
   };
 }
 
+type StoredSentEmail = {
+  from: string | null;
+  to: string[];
+  cc: string[];
+  subject: string;
+  body: string;
+  attachments: string[];
+  sentAt: string;
+  mode: string;
+};
+
 async function updateRevisionSentDetails(
   proposalId: number,
   revisionId: number,
-  sentDetails: { sentTo: string; sentDate: string; sentAt: string; namedPlace?: string },
+  sentDetails: {
+    sentFrom?: string;
+    sentTo: string;
+    sentDate: string;
+    sentAt: string;
+    sentEmail?: StoredSentEmail;
+    namedPlace?: string;
+  },
 ) {
   const [revision] = await db
     .select()
@@ -650,6 +670,10 @@ router.post("/proposals", async (req, res, next) => {
     }
 
     if (existing) {
+      if (isProposalOrderedOrLinkedToFo(existing)) {
+        res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
+        return;
+      }
       const resolvedStatus = status ?? normalizeStatus(existing.status) ?? "draft";
       const resolvedNumber =
         isDraftProposalNumber(existing.proposalNumber) && !isDraftProposalNumber(proposalNumber)
@@ -720,6 +744,10 @@ router.patch("/proposals/:id", async (req, res, next) => {
     const [existing] = await db.select().from(proposalsTable).where(eq(proposalsTable.id, id));
     if (!existing) {
       res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
       return;
     }
 
@@ -866,6 +894,10 @@ router.post("/proposals/:id/revisions", async (req, res, next) => {
       res.status(404).json({ error: "Proposal not found." });
       return;
     }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
+      return;
+    }
     if (existing.status !== "sent") {
       res.status(400).json({ error: "Only Active proposals can be revised." });
       return;
@@ -888,9 +920,11 @@ router.post("/proposals/:id/revisions", async (req, res, next) => {
       ...(incomingDetails ?? {}),
       ...(incomingShipping ? { shipToAddress: formatShippingAddressText(nextShipping) } : {}),
     };
+    delete mergedDetails.sentFrom;
     delete mergedDetails.sentTo;
     delete mergedDetails.sentDate;
     delete mergedDetails.sentAt;
+    delete mergedDetails.sentEmail;
 
     const nextRevisionId = existing.revisionId + 1;
     const now = new Date();
@@ -956,6 +990,10 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
     const [existing] = await db.select().from(proposalsTable).where(eq(proposalsTable.id, id));
     if (!existing) {
       res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
       return;
     }
     const currentStatus = normalizeStatus(existing.status) ?? "draft";
@@ -1133,6 +1171,18 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
     const sentDate = now.toISOString().slice(0, 10);
     const sentAt = now.toISOString();
     const sentTo = to.join(", ");
+    const sentEmail: StoredSentEmail = {
+      from: from || null,
+      to,
+      cc,
+      subject,
+      body: message,
+      attachments: binaryAttachments.length > 0
+        ? binaryAttachments.map((a) => a.fileName)
+        : resolvedAttachments.attachmentNames,
+      sentAt,
+      mode: emailResult.mode,
+    };
     const resolvedNamedPlace = isDraft
       ? await resolveNamedPlaceOnActivate({
           details: existingDetails,
@@ -1149,6 +1199,7 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
       sentTo,
       sentDate,
       sentAt,
+      sentEmail,
     });
 
     await db
@@ -1165,9 +1216,11 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
       await syncSalesOrderNotesProposalNumber(existing.proposalNumber, promotedNumber);
     }
     await updateRevisionSentDetails(id, existing.revisionId, {
+      ...(from ? { sentFrom: from } : {}),
       sentTo,
       sentDate,
       sentAt,
+      sentEmail,
       ...(resolvedNamedPlace ? { namedPlace: resolvedNamedPlace } : {}),
     });
     const detail = await loadFullProposal(id);
@@ -1188,6 +1241,10 @@ router.post("/proposals/:id/mark-sent", async (req, res, next) => {
     const [existing] = await db.select().from(proposalsTable).where(eq(proposalsTable.id, id));
     if (!existing) {
       res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
       return;
     }
     if (normalizeStatus(existing.status) !== "draft") {
@@ -1260,16 +1317,25 @@ router.post("/proposals/:id/notes", async (req, res, next) => {
       return;
     }
     const [existing] = await db
-      .select({ id: proposalsTable.id, proposalNumber: proposalsTable.proposalNumber })
+      .select({
+        id: proposalsTable.id,
+        proposalNumber: proposalsTable.proposalNumber,
+        status: proposalsTable.status,
+        detailsJson: proposalsTable.detailsJson,
+      })
       .from(proposalsTable)
       .where(eq(proposalsTable.id, id));
     if (!existing) {
       res.status(404).json({ error: "Proposal not found." });
       return;
     }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
+      return;
+    }
     const salesOrderNoteId = nonEmptyString(req.body?.salesOrderNoteId, 255);
     if (!salesOrderNoteId) {
-      res.status(400).json({ error: "Sales Order Note Id is required." });
+      res.status(400).json({ error: "Sales Note Description is required." });
       return;
     }
     const notesType = nonEmptyString(req.body?.notesType, 120);
@@ -1305,6 +1371,78 @@ router.post("/proposals/:id/notes", async (req, res, next) => {
   }
 });
 
+router.patch("/proposals/:id/notes/:noteId", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const noteId = Number(req.params.noteId);
+    if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(noteId) || noteId <= 0) {
+      res.status(400).json({ error: "Invalid id." });
+      return;
+    }
+    const [existing] = await db
+      .select({
+        id: proposalsTable.id,
+        proposalNumber: proposalsTable.proposalNumber,
+        status: proposalsTable.status,
+        detailsJson: proposalsTable.detailsJson,
+      })
+      .from(proposalsTable)
+      .where(eq(proposalsTable.id, id));
+    if (!existing) {
+      res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
+      return;
+    }
+    const salesOrderNoteId = nonEmptyString(req.body?.salesOrderNoteId, 255);
+    if (!salesOrderNoteId) {
+      res.status(400).json({ error: "Sales Note Description is required." });
+      return;
+    }
+    const notesType = nonEmptyString(req.body?.notesType, 120);
+    if (!notesType) {
+      res.status(400).json({ error: "Notes Type is required." });
+      return;
+    }
+    if (!VALID_SALES_ORDER_NOTE_TYPES.has(notesType)) {
+      res.status(400).json({ error: "Invalid Notes Type selected." });
+      return;
+    }
+    const rawRestrictions = optionalString(req.body?.restrictions, 60);
+    if (rawRestrictions && !VALID_SALES_ORDER_NOTE_RESTRICTIONS.has(rawRestrictions)) {
+      res.status(400).json({ error: "Invalid Restrictions selected." });
+      return;
+    }
+    const details = optionalString(req.body?.details, 4000);
+
+    const [updated] = await db
+      .update(quoteSalesOrderNotesTable)
+      .set({
+        salesOrderNoteId,
+        notesType,
+        restrictions: rawRestrictions,
+        details,
+      })
+      .where(
+        and(
+          eq(quoteSalesOrderNotesTable.rowid, noteId),
+          eq(quoteSalesOrderNotesTable.proposalNumberRef, existing.proposalNumber),
+        ),
+      )
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: "Note not found." });
+      return;
+    }
+    await db.update(proposalsTable).set({ updatedAt: new Date() }).where(eq(proposalsTable.id, id));
+    res.json(serializeNote(updated));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.delete("/proposals/:id/notes/:noteId", async (req, res, next) => {
   try {
     const id = Number(req.params.id);
@@ -1314,11 +1452,20 @@ router.delete("/proposals/:id/notes/:noteId", async (req, res, next) => {
       return;
     }
     const [existing] = await db
-      .select({ id: proposalsTable.id, proposalNumber: proposalsTable.proposalNumber })
+      .select({
+        id: proposalsTable.id,
+        proposalNumber: proposalsTable.proposalNumber,
+        status: proposalsTable.status,
+        detailsJson: proposalsTable.detailsJson,
+      })
       .from(proposalsTable)
       .where(eq(proposalsTable.id, id));
     if (!existing) {
       res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
       return;
     }
     const [deleted] = await db
@@ -1340,6 +1487,49 @@ router.delete("/proposals/:id/notes/:noteId", async (req, res, next) => {
   }
 });
 
+/** Parse an attached Customer Purchase Order to extract PO number and verify Delivery Address. */
+router.post("/proposals/:id/parse-po", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid proposal id." });
+      return;
+    }
+    const [existing] = await db.select().from(proposalsTable).where(eq(proposalsTable.id, id));
+    if (!existing) {
+      res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const fileName = nonEmptyString(body.fileName, 255) ?? "po.pdf";
+    const contentType = nonEmptyString(body.contentType, 150) ?? "application/octet-stream";
+    const contentBase64 = typeof body.contentBase64 === "string" ? body.contentBase64.trim() : "";
+    if (!contentBase64) {
+      res.status(400).json({ error: "PO file content is required." });
+      return;
+    }
+    const buffer = Buffer.from(contentBase64, "base64");
+    if (buffer.length === 0 || buffer.length > MAX_ATTACHMENT_BYTES) {
+      res.status(400).json({ error: "PO file is empty or exceeds the 25 MB limit." });
+      return;
+    }
+    const proposalShipping = extractShippingAddress(existing);
+    const result = await parsePoDocument({
+      buffer,
+      fileName,
+      contentType,
+      proposalShipping,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 /** Attachments: presigned upload URL -> record metadata -> download -> delete */
 router.post("/proposals/:id/attachments/upload-url", async (req, res, next) => {
   try {
@@ -1348,9 +1538,16 @@ router.post("/proposals/:id/attachments/upload-url", async (req, res, next) => {
       res.status(400).json({ error: "Invalid proposal id." });
       return;
     }
-    const [existing] = await db.select({ id: proposalsTable.id }).from(proposalsTable).where(eq(proposalsTable.id, id));
+    const [existing] = await db
+      .select({ id: proposalsTable.id, status: proposalsTable.status, detailsJson: proposalsTable.detailsJson })
+      .from(proposalsTable)
+      .where(eq(proposalsTable.id, id));
     if (!existing) {
       res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
       return;
     }
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -1393,9 +1590,16 @@ router.put("/proposals/:id/attachments/upload/:uploadId", async (req, res, next)
       res.status(413).json({ error: "Maximum file size is 25 MB." });
       return;
     }
-    const [existing] = await db.select({ id: proposalsTable.id }).from(proposalsTable).where(eq(proposalsTable.id, id));
+    const [existing] = await db
+      .select({ id: proposalsTable.id, status: proposalsTable.status, detailsJson: proposalsTable.detailsJson })
+      .from(proposalsTable)
+      .where(eq(proposalsTable.id, id));
     if (!existing) {
       res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
       return;
     }
     const size = await uploadAttachmentStream(blobName, req, req.get("content-type") ?? "application/octet-stream");
@@ -1420,9 +1624,16 @@ router.post("/proposals/:id/attachments", async (req, res, next) => {
       res.status(400).json({ error: "Invalid proposal id." });
       return;
     }
-    const [existing] = await db.select({ id: proposalsTable.id }).from(proposalsTable).where(eq(proposalsTable.id, id));
+    const [existing] = await db
+      .select({ id: proposalsTable.id, status: proposalsTable.status, detailsJson: proposalsTable.detailsJson })
+      .from(proposalsTable)
+      .where(eq(proposalsTable.id, id));
     if (!existing) {
       res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
       return;
     }
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -1469,10 +1680,32 @@ router.get("/proposals/:id/attachments/:attachmentId/download", async (req, res,
       res.status(404).json({ error: "Attachment not found." });
       return;
     }
+    const inlineRequested = req.query.inline === "1" || req.query.inline === "true";
+    const safeName = row.fileName.replace(/["\r\n]/g, "");
+    const lowerName = safeName.toLowerCase();
+    let contentType = row.contentType || "application/octet-stream";
+    if (inlineRequested) {
+      if (lowerName.endsWith(".html") || lowerName.endsWith(".htm") || lowerName.endsWith(".svg")) {
+        contentType = "text/plain; charset=utf-8";
+      } else if (contentType === "application/octet-stream") {
+        if (lowerName.endsWith(".pdf")) contentType = "application/pdf";
+        else if (lowerName.endsWith(".png")) contentType = "image/png";
+        else if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) contentType = "image/jpeg";
+        else if (lowerName.endsWith(".gif")) contentType = "image/gif";
+        else if (lowerName.endsWith(".webp")) contentType = "image/webp";
+        else if (lowerName.endsWith(".txt") || lowerName.endsWith(".csv") || lowerName.endsWith(".json") || lowerName.endsWith(".log") || lowerName.endsWith(".md")) {
+          contentType = "text/plain; charset=utf-8";
+        }
+      }
+    }
     const sendHeaders = () => {
-      res.setHeader("Content-Type", row.contentType || "application/octet-stream");
+      res.setHeader("Content-Type", contentType);
       res.setHeader("Content-Length", String(row.sizeBytes));
-      res.setHeader("Content-Disposition", `attachment; filename="${row.fileName.replace(/"/g, "")}"`);
+      res.setHeader(
+        "Content-Disposition",
+        `${inlineRequested ? "inline" : "attachment"}; filename="${safeName}"`,
+      );
+      res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Cache-Control", "private, no-store");
     };
     if (isBlobPath(row.storagePath)) {
@@ -1499,6 +1732,18 @@ router.delete("/proposals/:id/attachments/:attachmentId", async (req, res, next)
     const attachmentId = Number(req.params.attachmentId);
     if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(attachmentId) || attachmentId <= 0) {
       res.status(400).json({ error: "Invalid id." });
+      return;
+    }
+    const [existing] = await db
+      .select({ id: proposalsTable.id, status: proposalsTable.status, detailsJson: proposalsTable.detailsJson })
+      .from(proposalsTable)
+      .where(eq(proposalsTable.id, id));
+    if (!existing) {
+      res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
       return;
     }
     const [deleted] = await db
@@ -1532,6 +1777,18 @@ router.delete("/proposals/:id", async (req, res, next) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
       res.status(400).json({ error: "Invalid proposal id." });
+      return;
+    }
+    const [existing] = await db
+      .select({ id: proposalsTable.id, status: proposalsTable.status, detailsJson: proposalsTable.detailsJson })
+      .from(proposalsTable)
+      .where(eq(proposalsTable.id, id));
+    if (!existing) {
+      res.status(404).json({ error: "Proposal not found." });
+      return;
+    }
+    if (isProposalOrderedOrLinkedToFo(existing)) {
+      res.status(409).json({ error: proposalLockedErrorMessage(existing), locked: true });
       return;
     }
     const attachments = await db

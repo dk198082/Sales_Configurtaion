@@ -13,10 +13,12 @@ import {
   attachmentRestriction, attachmentType, catalogLookup, chargeCodes, loadFoOrders, personnelNumberFor, proposalAttachments,
   proposalOpportunity, repairLevel,
   proposalLocked, saveFoOrder, salesOrderNotes, withProposalLock, type FoOrderRecord,
+ orderContact, type OrderContact,
 } from "../lib/fo-lookups";
 import { signedInUser } from "../middlewares/auth";
 import { blobNameFor, downloadAttachmentBuffer } from "../lib/attachment-storage";
 import { logger } from "../lib/logger";
+import { isProposalOrderedOrLinkedToFo, proposalLockedErrorMessage } from "../lib/proposal-lock";
 
 /**
  * Create a sales order in Dynamics 365 F&O from an accepted proposal.
@@ -75,7 +77,9 @@ async function preparePlan(p: FoProposal, records: FoOrderRecord[] = []): Promis
   const d = p.details;
   const codes = chargeCodes(p.items.map((i) => i.itemNumber));
   const [opp, personnel, catalog, notes, attachments] = await Promise.all([
-    proposalOpportunity(str(d.opportunityId) || str(p.opportunityId), str(d.companyCode), str(d.contactEmail), p.proposalNumber).catch((err) => {
+    proposalOpportunity(str(d.opportunityId) || str(p.opportunityId), str(d.companyCode), {
+      id: str(d.contactId), email: str(d.contactEmail), name: str(d.contactName), accountId: str(d.customerId),
+    }, p.proposalNumber).catch((err) => {
       logger.warn({ err }, "crm.vw_proposal_opportunities could not be read");
       return { row: null, columns: { additionalSupport: false, contactMapped: false }, reason: `crm.vw_proposal_opportunities could not be read: ${(err as Error).message}` };
     }),
@@ -87,7 +91,19 @@ async function preparePlan(p: FoProposal, records: FoOrderRecord[] = []): Promis
     salesOrderNotes(p.proposalNumber),
     proposalAttachments(p.id),
   ]);
+  // The order's contact, read live from crm.contact: the contact selected on the proposal, else the opportunity's.
+  const oppRow = opp.row as { opportunityContactId?: string | null; opportunityCustomerId?: string | null } | null;
+  const contact = await orderContact({
+    contactId: str(d.contactId), contactEmail: str(d.contactEmail), contactName: str(d.contactName),
+    accountId: str(d.customerId) || str(oppRow?.opportunityCustomerId), companyCode: str(d.companyCode),
+    opportunityContactId: oppRow?.opportunityContactId ?? null,
+  }).catch((err) => {
+    logger.warn({ err }, "crm.contact could not be read for the order's contact");
+    return { source: null, contactId: null, label: null, mapped: false, mappedRaw: null, number: null, numberColumn: null,
+      problem: `crm.contact could not be read: ${(err as Error).message}` } satisfies OrderContact;
+  });
   const base = {
+    contact,
     opportunity: opp.row, opportunityColumns: opp.columns, opportunityNote: opp.reason, personnelNumber: personnel, catalog, notes,
     chargeCodes: codes, repairLevel: repairLevel(),
     attachments, attachmentType: attachmentType(), attachmentRestriction: attachmentRestriction(),
@@ -101,7 +117,7 @@ async function preparePlan(p: FoProposal, records: FoOrderRecord[] = []): Promis
   let foContact: FoLookups["foContact"];
   try {
     const account = str(d.accountNumber);
-    const contactNumber = str(opp.row?.contactNumber);
+    const contactNumber = !contact.problem && contact.mapped ? str(contact.number) : "";
     [released, foCustomer, foContact] = await Promise.all([
       releasedItems(draft.dataAreaId, allItemCandidates(p, codes)),
       // The customer by its key (company + account): F&O answers from its index.
@@ -144,15 +160,18 @@ async function preparePlan(p: FoProposal, records: FoOrderRecord[] = []): Promis
       extra.push({ id: "no-duplicate", ok: false, severity: "warning", label: `No sales order for ${p.proposalNumber} in F&O ${foConfig().environment} yet`, detail: `Could not be checked: ${foMessage(err)}` });
     }
   }
-  // Marked Ordered already (an F&O order in another environment, e.g. a UAT test, or before F&O was connected).
-  if (p.status === "ordered" && !current) {
+  // Already ordered or linked to an F&O sales order (in this or another environment): never allow creating a new order.
+  const completedOrOtherOrder = records.find(
+    (r) => r.status === "completed" || (r.baseUrl !== foConfig().baseUrl && Boolean(r.salesOrderNumber)),
+  );
+  if ((p.status === "ordered" || Boolean(completedOrOtherOrder)) && !draft.checks.some((c) => c.id === "already-ordered")) {
     const fo = (d.foSalesOrder ?? null) as { salesOrderNumber?: string; environment?: string } | null;
-    const other = records.find((r) => r.salesOrderNumber);
+    const other = completedOrOtherOrder ?? records.find((r) => r.salesOrderNumber);
     const where = fo?.salesOrderNumber ? `in F&O ${fo.environment ?? ""} (${fo.salesOrderNumber})`.replace("  ", " ")
-      : other ? `in F&O ${other.environment} (${other.salesOrderNumber})` : "before the F&O connection was set up";
+      : other?.salesOrderNumber ? `in F&O ${other.environment} (${other.salesOrderNumber})` : "already";
     extra.push({
-      id: "already-ordered", ok: false, severity: "warning", label: "Proposal is not ordered yet",
-      detail: `It was already ordered ${where}. Creating it here makes a new sales order in F&O ${foConfig().environment}.`,
+      id: "already-ordered", ok: false, severity: "error", label: "Proposal is not ordered yet",
+      detail: `It was already ordered ${where}. A new sales order cannot be created from an ordered proposal.`,
     });
   }
   const plan = buildFoPlan(p, { ...base, releasedItems: released, foCustomer, foContact });
@@ -219,6 +238,10 @@ router.get("/proposals/:id/fo-order", async (req, res, next) => {
     const records = await loadFoOrders(id);
     const configured = foConfigured();
     const plan = await preparePlan(p, records);
+    const curr = currentRecord(records);
+    const activeOrder = curr && (curr.status !== "failed" || Boolean(curr.salesOrderNumber))
+      ? { ...curr, lastError: null }
+      : null;
     res.json({
       configured,
       missingSettings: configured ? [] : missingFoSettings(),
@@ -226,8 +249,10 @@ router.get("/proposals/:id/fo-order", async (req, res, next) => {
       checks: plan.checks,
       ready: configured && blockingProblems(plan).length === 0,
       preview: summary(plan),
-      order: currentRecord(records),
-      otherOrders: records.filter((r) => r.baseUrl !== foConfig().baseUrl).map((r) => ({ environment: r.environment, salesOrderNumber: r.salesOrderNumber, status: r.status })),
+      order: activeOrder,
+      otherOrders: records
+        .filter((r) => r.baseUrl !== foConfig().baseUrl && Boolean(r.salesOrderNumber))
+        .map((r) => ({ environment: r.environment, salesOrderNumber: r.salesOrderNumber, status: r.status })),
     });
   } catch (err) {
     next(err);
@@ -251,6 +276,19 @@ router.post("/proposals/:id/fo-order", async (req, res, next) => {
       if (!p) return answer({ status: 404, body: { error: "Proposal not found." } });
       const records = await loadFoOrders(id);
       const existing = currentRecord(records);
+      const completedOrOther = records.find(
+        (r) => r.status === "completed" || (r.baseUrl !== foConfig().baseUrl && Boolean(r.salesOrderNumber)),
+      );
+      if (isProposalOrderedOrLinkedToFo(p) || completedOrOther) {
+        return answer({
+          status: 409,
+          body: {
+            error: proposalLockedErrorMessage(p),
+            locked: true,
+            order: existing ?? completedOrOther ?? null,
+          },
+        });
+      }
       const plan = await preparePlan(p, records);
       const blocking = blockingProblems(plan);
       if (blocking.length) {
@@ -258,14 +296,15 @@ router.post("/proposals/:id/fo-order", async (req, res, next) => {
       }
       const config = foConfig();
       const dataAreaId = plan.dataAreaId!;
-      if (existing?.status === "completed") {
-        return answer({ status: 200, body: { order: existing, alreadyCreated: true } });
-      }
+      const freshStart = !existing?.salesOrderNumber;
       const record: Omit<FoOrderRecord, "updatedAt"> = {
         proposalId: id, baseUrl: config.baseUrl, environment: config.environment, dataAreaId,
         salesOrderNumber: existing?.salesOrderNumber ?? null, status: "in_progress",
-        done: { notes: [], charges: [], lines: [], files: [], ...(existing?.done ?? {}) }, lastError: null,
-        createdBy: existing?.createdBy ?? signedInUser(res)?.name ?? null,
+        done: freshStart
+          ? { notes: [], charges: [], lines: [], files: [] }
+          : { ...existing.done, notes: existing.done.notes ?? [], charges: existing.done.charges ?? [], lines: existing.done.lines ?? [], files: existing.done.files ?? [] },
+        lastError: null,
+        createdBy: (freshStart ? null : existing?.createdBy) ?? signedInUser(res)?.name ?? null,
       };
       record.done.totals = { notes: plan.notes.length, charges: plan.charges.length, lines: plan.lines.length, files: plan.files.length };
       record.done.step = "header";

@@ -25,6 +25,17 @@ import {
  * from the introspected column list.
  */
 
+/** Column names of crm.contact (lower case), read once every 10 minutes. */
+let contactColumnsCache: { at: number; cols: Set<string> } | null = null;
+async function contactColumns(crmPool: { query: (sql: string, params?: unknown[]) => Promise<{ rows: { column_name: string }[] }> }): Promise<Set<string>> {
+  if (contactColumnsCache && Date.now() - contactColumnsCache.at < 10 * 60_000) return contactColumnsCache.cols;
+  const { rows } = await crmPool.query(
+    "select column_name from information_schema.columns where table_schema = 'crm' and table_name = 'contact'",
+  );
+  contactColumnsCache = { at: Date.now(), cols: new Set(rows.map((r) => r.column_name.toLowerCase())) };
+  return contactColumnsCache.cols;
+}
+
 const router: IRouter = Router();
 const VIEW_SCHEMA = "crm";
 const VIEW_NAME = "vw_open_opportunities";
@@ -466,22 +477,29 @@ router.get("/opportunities/contacts", async (req, res) => {
       return;
     }
 
+    // cf_mappedtoax (True / False) and is_deleted, when crm.contact has them.
+    const contactCols = await contactColumns(crmPool);
     const contactsRes = await crmPool.query<{
       id: string;
       fullName: string | null;
+      firstName: string | null;
       email: string | null;
       mobilePhone: string | null;
       telephone1: string | null;
+      mappedToAx: unknown;
     }>(
       `select
          contactid::text as "id",
          coalesce(nullif(trim(fullname), ''), nullif(trim(concat_ws(' ', firstname, lastname)), '')) as "fullName",
+         nullif(trim(firstname), '') as "firstName",
          nullif(trim(emailaddress1), '') as "email",
          nullif(trim(mobilephone), '') as "mobilePhone",
-         nullif(trim(telephone1), '') as "telephone1"
+         nullif(trim(telephone1), '') as "telephone1",
+         ${contactCols.has("cf_mappedtoax") ? `"cf_mappedtoax"` : "null"} as "mappedToAx"
        from "crm"."contact"
        where parentcustomerid = $1::uuid
-         and coalesce(statecode, 0) = 0
+         and coalesce(statecode, 0) = 0${contactCols.has("is_deleted") ? `
+         and "is_deleted" is not true` : ""}
        order by coalesce(nullif(trim(fullname), ''), nullif(trim(concat_ws(' ', firstname, lastname)), ''), emailaddress1) asc nulls last
        limit 200`,
       [resolvedAccountId],
@@ -492,6 +510,10 @@ router.get("/opportunities/contacts", async (req, res) => {
       .map((c) => ({
         id: c.id,
         fullName: c.fullName ?? c.email ?? "",
+        firstName: c.firstName,
+        // cf_mappedtoax exactly as stored: true / false (null when the column is missing or empty).
+        mappedToAx: c.mappedToAx === true || String(c.mappedToAx ?? "").toLowerCase() === "true" || String(c.mappedToAx ?? "").toLowerCase() === "t"
+          ? true : c.mappedToAx === false || ["false", "f"].includes(String(c.mappedToAx ?? "").toLowerCase()) ? false : null,
         email: c.email,
         mobilePhone: c.mobilePhone,
         telephone1: c.telephone1,

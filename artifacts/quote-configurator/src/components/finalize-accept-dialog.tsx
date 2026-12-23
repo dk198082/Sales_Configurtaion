@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type DragEvent } from "react";
-import { AlertTriangle, Check, CheckCircle2, FileText, Paperclip, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, FileText, Loader2, Paperclip, Trash2, Upload } from "lucide-react";
 import {
-  addProposalNote, ProposalValidationError, updateProposal, uploadProposalAttachment,
-  type ProposalDetail,
+  addProposalNote, parseProposalPoFile, ProposalValidationError, updateProposal, uploadProposalAttachment,
+  type PoParseResult, type ProposalDetail,
 } from "@/lib/proposals-api";
 import { PRICE_LIST_REGION } from "@/lib/quote-items";
 import { buildQuoteDocument, normalizeShippingDocuments, type QuoteDocumentDetails } from "@/lib/quote-document";
@@ -50,6 +50,9 @@ export function FinalizeAcceptDialog({
   const [draggingOver, setDraggingOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [parsingPo, setParsingPo] = useState(false);
+  const [poParseInfo, setPoParseInfo] = useState<{ fileName: string; result: PoParseResult } | null>(null);
+  const [addressMismatchOpen, setAddressMismatchOpen] = useState(false);
 
   const mergedDetails: QuoteDocumentDetails = useMemo(
     () => ({
@@ -73,6 +76,28 @@ export function FinalizeAcceptDialog({
   const isAgent = (mergedDetails.sellingEntity ?? "").trim().toLowerCase() === "agent";
   const agencySheetFileName = orderAgencySheetPdfFileName(proposal.proposalNumber, proposal.revisionId);
 
+  async function inspectPoFile(file: File) {
+    setParsingPo(true);
+    try {
+      const result = await parseProposalPoFile(proposal.id, file);
+      setPoParseInfo({ fileName: file.name, result });
+      if (result.poNumber) {
+        setCustomerReference(result.poNumber);
+        setStepError(null);
+      }
+      if (
+        result.addressCheck.status === "mismatch" ||
+        result.addressCheck.status === "missing_proposal_address"
+      ) {
+        setAddressMismatchOpen(true);
+      }
+    } catch {
+      // Non-fatal: user can still type PO number & verify shipping address manually
+    } finally {
+      setParsingPo(false);
+    }
+  }
+
   function addPoFiles(incoming: FileList | File[] | null) {
     if (!incoming) return;
     const list = Array.from(incoming);
@@ -89,6 +114,12 @@ export function FinalizeAcceptDialog({
     }
     setStepError(null);
     setPoFiles((prev) => [...prev, ...list]);
+    // Automatically read the first newly attached PO file to extract PO # & verify Delivery Address
+    const firstReadable =
+      list.find((f) => /\.(pdf|docx|txt|csv|eml)$/i.test(f.name) || f.type === "application/pdf") ?? list[0];
+    if (firstReadable) {
+      void inspectPoFile(firstReadable);
+    }
   }
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
@@ -290,6 +321,26 @@ export function FinalizeAcceptDialog({
                   }}
                   className="w-full rounded-sm border border-input bg-background px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive"
                 />
+                {parsingPo && (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
+                    Reading attached PO for PO number and Delivery Address…
+                  </p>
+                )}
+                {!parsingPo && poParseInfo?.result.poNumber && (
+                  <p
+                    data-testid="finalize-po-extracted-badge"
+                    className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700"
+                  >
+                    <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    PO number &ldquo;{poParseInfo.result.poNumber}&rdquo; extracted from {poParseInfo.fileName} and updated.
+                  </p>
+                )}
+                {!parsingPo && poParseInfo && !poParseInfo.result.readable && poParseInfo.result.reason && (
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">
+                    {poParseInfo.result.reason}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="finalize-requested-ship-date" className="mb-1 block text-xs font-medium text-foreground">
@@ -367,6 +418,44 @@ export function FinalizeAcceptDialog({
                 }}
               />
             </div>
+
+            {!parsingPo && poParseInfo?.result.addressCheck.status === "match" && (
+              <div
+                data-testid="finalize-po-address-match"
+                className="flex items-start gap-2 rounded-sm border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-900"
+              >
+                <CheckCircle2 aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                <span>{poParseInfo.result.addressCheck.message}</span>
+              </div>
+            )}
+
+            {!parsingPo &&
+              poParseInfo &&
+              (poParseInfo.result.addressCheck.status === "mismatch" ||
+                poParseInfo.result.addressCheck.status === "missing_proposal_address") && (
+                <div
+                  role="alert"
+                  data-testid="finalize-po-address-mismatch-banner"
+                  className="flex items-start justify-between gap-2 rounded-sm border border-amber-500/50 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-950"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                    <div>
+                      <p className="font-semibold">Shipping Address does not match PO</p>
+                      <p className="mt-0.5 text-[11px] text-amber-900">
+                        {poParseInfo.result.addressCheck.message}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAddressMismatchOpen(true)}
+                    className="shrink-0 cursor-pointer rounded-sm border border-amber-600/40 bg-background px-2 py-1 text-[11px] font-medium text-amber-950 hover:bg-amber-500/15"
+                  >
+                    Compare
+                  </button>
+                </div>
+              )}
 
             {poFiles.length > 0 && (
               <div className="rounded-md border border-border bg-card">
@@ -496,6 +585,73 @@ export function FinalizeAcceptDialog({
           </div>
         )}
       </DialogContent>
+
+      {/* Shipping Address Mismatch Warning Popup */}
+      <Dialog open={addressMismatchOpen} onOpenChange={setAddressMismatchOpen}>
+        <DialogContent data-testid="dialog-po-address-mismatch" className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-900">
+              <AlertTriangle aria-hidden="true" className="h-5 w-5 text-amber-600" />
+              Shipping Address Does Not Match PO
+            </DialogTitle>
+            <DialogDescription>
+              {poParseInfo?.result.addressCheck.message}
+            </DialogDescription>
+          </DialogHeader>
+
+          {poParseInfo && (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-sm border border-border bg-muted/20 p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Proposal Shipping Address
+                </p>
+                <p className="mt-1 text-foreground">
+                  {poParseInfo.result.addressCheck.proposalAddressSummary || "No shipping address set on this proposal."}
+                </p>
+              </div>
+              <div className="rounded-sm border border-amber-500/40 bg-amber-500/10 p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-900">
+                  Delivery Address Found on PO ({poParseInfo.fileName})
+                </p>
+                <p className="mt-1 text-amber-950">
+                  {poParseInfo.result.addressCheck.poAddressSummary ||
+                    "Could not isolate a Ship-To block, and the Proposal's Shipping Address was not found in the PO text."}
+                </p>
+              </div>
+              {poParseInfo.result.addressCheck.mismatchedFields.length > 0 && (
+                <p className="text-[11px] text-muted-foreground">
+                  Fields not matching:{" "}
+                  <strong className="text-foreground">
+                    {poParseInfo.result.addressCheck.mismatchedFields.join(", ")}
+                  </strong>
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+            <button
+              type="button"
+              data-testid="button-po-mismatch-continue"
+              onClick={() => setAddressMismatchOpen(false)}
+              className="h-9 cursor-pointer rounded-sm border border-border bg-card px-3.5 text-xs font-medium hover:bg-muted"
+            >
+              Continue Anyway
+            </button>
+            <button
+              type="button"
+              data-testid="button-po-mismatch-fix"
+              onClick={() => {
+                setAddressMismatchOpen(false);
+                onClose();
+              }}
+              className="h-9 cursor-pointer rounded-sm bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              Close &amp; Update Shipping Address
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

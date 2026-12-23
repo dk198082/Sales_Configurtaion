@@ -1,10 +1,33 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ArrowRight, Wrench } from "lucide-react";
-import { ETO_QUERY_KEY, ETO_STAGE_LABELS, listEtoRequestsForQuote } from "@/lib/eto-request";
+import { ArrowRight, FileText, Wrench } from "lucide-react";
+import { attachEtoSummaries, ETO_QUERY_KEY, ETO_STAGE_LABELS, etoSummaryMessage, listEtoRequestsForQuote } from "@/lib/eto-request";
 
 /** ETO requests made for this proposal number, read live from the ETO Request app. */
-export function ProposalEtoRequests({ proposalNumber }: { proposalNumber: string }) {
+export function ProposalEtoRequests({ proposalNumber, proposalId, canAttach = true, onAttached }: {
+  proposalNumber: string;
+  /** With a proposal id, the box offers "Attach summaries" (a PDF per request, kept as proposal attachments). */
+  proposalId?: number;
+  canAttach?: boolean;
+  onAttached?: () => void;
+}) {
+  const [attaching, setAttaching] = useState(false);
+  const [attachMessage, setAttachMessage] = useState<string | null>(null);
+  async function attach() {
+    if (!proposalId || attaching) return;
+    setAttaching(true);
+    setAttachMessage(null);
+    try {
+      const r = await attachEtoSummaries(proposalId);
+      setAttachMessage(etoSummaryMessage(r) ?? "No ETO summary to attach.");
+      if (r.attached.length) onAttached?.();
+    } catch (err) {
+      setAttachMessage(err instanceof Error ? err.message : "Could not attach the ETO summaries.");
+    } finally {
+      setAttaching(false);
+    }
+  }
   const query = useQuery({
     queryKey: [...ETO_QUERY_KEY, "for-quote", proposalNumber],
     queryFn: () => listEtoRequestsForQuote(proposalNumber),
@@ -20,7 +43,18 @@ export function ProposalEtoRequests({ proposalNumber }: { proposalNumber: string
           <Wrench aria-hidden="true" className="h-4 w-4 text-sidebar-primary" />
           ETO Requests{query.data ? ` (${query.data.items.length})` : ""}
         </h2>
+        {proposalId && canAttach && (
+          <button type="button" data-testid="button-attach-eto-summaries" disabled={attaching} onClick={attach}
+            title="Attach a PDF summary of each ETO request to this proposal (sent to the F&O sales order with the other attachments)"
+            className="inline-flex items-center gap-1.5 rounded-sm border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
+            <FileText aria-hidden="true" className="h-3.5 w-3.5" />
+            {attaching ? "Attaching…" : "Attach summaries"}
+          </button>
+        )}
       </div>
+      {attachMessage && (
+        <p data-testid="eto-summary-message" className="border-b border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">{attachMessage}</p>
+      )}
       {query.isError ? (
         <p className="px-4 py-4 text-xs text-muted-foreground">ETO requests could not be loaded from the ETO Request app.</p>
       ) : (

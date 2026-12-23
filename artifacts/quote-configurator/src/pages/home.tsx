@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight, Database, Eye, FileCheck2, FilePlus2, FileSpreadsheet, Files,
+  ArrowRight, CheckCircle2, Database, Eye, FileCheck2, FilePlus2, FileSpreadsheet, Files, PackageCheck,
 } from "lucide-react";
 import {
   getGetCatalogSummaryQueryKey, useGetCatalogSummary, useListTemplates,
@@ -144,6 +144,21 @@ export default function HomePage() {
       testId: "kpi-proposals",
     },
     {
+      label: isAdmin ? "Proposals Accepted" : "My Proposals Accepted",
+      value: proposalsQuery.isLoading ? null : String(statusCounts.accepted),
+      subtitle: "Ready to map",
+      href: "/proposals?status=accepted",
+      icon: CheckCircle2,
+      testId: "kpi-proposals-accepted",
+    },
+    {
+      label: "Proposal Ordered",
+      value: proposalsQuery.isLoading ? null : String(statusCounts.ordered),
+      href: "/proposals?status=ordered",
+      icon: PackageCheck,
+      testId: "kpi-proposals-ordered",
+    },
+    {
       label: "Price List Items",
       value: catalogSummary.isLoading ? null : (catalogSummary.data?.totalParts ?? 0).toLocaleString(),
       href: "/database",
@@ -255,7 +270,7 @@ export default function HomePage() {
       </header>
 
       {/* KPI cards */}
-      <section aria-label="Workspace overview" className="mt-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+      <section aria-label="Workspace overview" className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -272,6 +287,9 @@ export default function HomePage() {
               <div className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums">
                 {kpi.value === null ? <Skeleton className="h-8 w-16" /> : kpi.value}
               </div>
+              {"subtitle" in kpi && kpi.subtitle && (
+                <p className="mt-1 text-[11px] text-emerald-700 font-medium">{kpi.subtitle}</p>
+              )}
             </Link>
           );
         })}

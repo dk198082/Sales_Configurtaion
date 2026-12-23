@@ -149,6 +149,29 @@ export async function getEtoForm(): Promise<EtoFormOptions> {
   return readJson(await fetch(`${api()}/form`), "Could not load the ETO request form from the ETO Request app.");
 }
 
+export type EtoSummaryResult = {
+  configured: boolean;
+  attached: { etoNumber: string; fileName: string; attachmentId: number; replaced: boolean }[];
+  skipped: { etoNumber: string; reason: string }[];
+  error?: string;
+};
+
+/** Attaches (or refreshes) one PDF summary per ETO request of the proposal, as proposal attachments. */
+export async function attachEtoSummaries(proposalId: number): Promise<EtoSummaryResult> {
+  const base = `${(import.meta.env?.BASE_URL ?? "/").replace(/\/$/, "")}/api/proposals`;
+  return readJson(await fetch(`${base}/${proposalId}/eto-summaries`, { method: "POST" }), "Could not attach the ETO summaries.");
+}
+
+/** One line for people: what was attached, and why anything was not. */
+export function etoSummaryMessage(r: EtoSummaryResult): string | null {
+  if (!r.configured) return null;
+  const parts: string[] = [];
+  if (r.attached.length) parts.push(`ETO summary attached: ${r.attached.map((a) => a.etoNumber).join(", ")}`);
+  if (r.skipped.length) parts.push(`not attached: ${r.skipped.map((s) => `${s.etoNumber} (${s.reason.replace(/\.$/, "")})`).join("; ")}`);
+  if (r.error) parts.push(r.error);
+  return parts.length ? parts.join(" · ") : null;
+}
+
 export async function listEtoRequestsForQuote(quoteNumber: string): Promise<{ items: EtoRequestSummary[]; configured: boolean }> {
   return readJson(await fetch(`${api()}/requests?quoteNumber=${encodeURIComponent(quoteNumber)}`), "Could not load ETO requests.");
 }

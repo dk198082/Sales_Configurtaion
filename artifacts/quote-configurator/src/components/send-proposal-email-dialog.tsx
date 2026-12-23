@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { AlertTriangle, FileSpreadsheet, FileText, Info, Mail, Paperclip, Send } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
+import { AlertTriangle, FileSpreadsheet, FileText, Mail, Paperclip, Plus, Send, X } from "lucide-react";
 import {
   sendProposalEmail,
   type ProposalDetail,
@@ -31,6 +31,13 @@ async function fileToBase64(file: File): Promise<string> {
 }
 
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_MANUAL_FILE_BYTES = 25 * 1024 * 1024;
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 const inputClass =
   "w-full rounded-sm border border-input bg-background px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive";
@@ -38,7 +45,7 @@ const inputClass =
 function parseEmails(raw: string): string[] {
   const seen = new Set<string>();
   const list: string[] = [];
-  for (const part of raw.split(/[;,]/)) {
+  for (const part of raw.split(/[;,\s]+/)) {
     const trimmed = part.trim();
     if (!trimmed) continue;
     const key = trimmed.toLowerCase();
@@ -47,6 +54,135 @@ function parseEmails(raw: string): string[] {
     list.push(trimmed);
   }
   return list;
+}
+
+function mergeEmailLists(existing: string[], incoming: string[]): string[] {
+  const seen = new Set(existing.map((e) => e.toLowerCase()));
+  const next = [...existing];
+  for (const email of incoming) {
+    const trimmed = email.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    next.push(trimmed);
+  }
+  return next;
+}
+
+function EmailChipInput({
+  id,
+  testId,
+  emails,
+  draft,
+  placeholder,
+  datalistId,
+  disabled,
+  onEmailsChange,
+  onDraftChange,
+}: {
+  id: string;
+  testId: string;
+  emails: string[];
+  draft: string;
+  placeholder: string;
+  datalistId?: string;
+  disabled?: boolean;
+  onEmailsChange: (next: string[]) => void;
+  onDraftChange: (next: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function commitRaw(raw: string) {
+    const parsed = parseEmails(raw);
+    if (parsed.length > 0) {
+      onEmailsChange(mergeEmailLists(emails, parsed));
+    }
+    onDraftChange("");
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter" || e.key === "," || e.key === ";") {
+      if (draft.trim()) {
+        e.preventDefault();
+        commitRaw(draft);
+      } else if (e.key === "," || e.key === ";") {
+        e.preventDefault();
+      }
+    } else if (e.key === "Tab" && draft.trim()) {
+      commitRaw(draft);
+    } else if (e.key === "Backspace" && !draft && emails.length > 0) {
+      onEmailsChange(emails.slice(0, -1));
+    }
+  }
+
+  function handlePaste(e: ClipboardEvent<HTMLInputElement>) {
+    const pasted = e.clipboardData.getData("text");
+    if (/[;,\s]/.test(pasted)) {
+      e.preventDefault();
+      commitRaw(`${draft} ${pasted}`);
+    }
+  }
+
+  return (
+    <div
+      onClick={() => inputRef.current?.focus()}
+      className="flex min-h-[38px] w-full flex-wrap items-center gap-1.5 rounded-sm border border-input bg-background px-2 py-1.5 text-sm focus-within:ring-2 focus-within:ring-ring"
+    >
+      {emails.map((email) => {
+        const valid = SIMPLE_EMAIL_RE.test(email);
+        return (
+          <span
+            key={email.toLowerCase()}
+            className={
+              valid
+                ? "inline-flex max-w-full items-center gap-1 rounded-sm border border-border bg-muted/70 px-2 py-0.5 text-xs font-medium text-foreground"
+                : "inline-flex max-w-full items-center gap-1 rounded-sm border border-destructive/50 bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive"
+            }
+          >
+            <span className="truncate">{email}</span>
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label={`Remove ${email}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onEmailsChange(emails.filter((item) => item.toLowerCase() !== email.toLowerCase()));
+              }}
+              className="ml-0.5 inline-flex h-3.5 w-3.5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-50"
+            >
+              <X aria-hidden="true" className="h-3 w-3" />
+            </button>
+          </span>
+        );
+      })}
+      <input
+        ref={inputRef}
+        id={id}
+        data-testid={testId}
+        type="text"
+        list={datalistId}
+        autoComplete="off"
+        disabled={disabled}
+        placeholder={emails.length === 0 ? placeholder : "Add another email (Enter or ;)"}
+        value={draft}
+        onChange={(e) => {
+          const val = e.target.value;
+          if (/[;,]/.test(val)) {
+            commitRaw(val);
+          } else {
+            onDraftChange(val);
+          }
+        }}
+        onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
+        onBlur={() => {
+          if (draft.trim()) commitRaw(draft);
+        }}
+        className="min-w-[180px] flex-1 bg-transparent py-0.5 text-sm outline-none placeholder:text-muted-foreground/70"
+      />
+    </div>
+  );
 }
 
 function buildDefaultBody(
@@ -113,20 +249,42 @@ export function SendProposalEmailDialog({
     [details.contactEmail, details.contactName, accountContacts, accountEmail],
   );
 
-  const [toInput, setToInput] = useState(resolvedRecipient.email);
+  const [toEmails, setToEmails] = useState<string[]>(() => parseEmails(resolvedRecipient.email));
+  const [toDraft, setToDraft] = useState("");
   const userEditedToRef = useRef(false);
   useEffect(() => {
-    if (!userEditedToRef.current && !toInput.trim() && resolvedRecipient.email) {
-      setToInput(resolvedRecipient.email);
+    if (!userEditedToRef.current && toEmails.length === 0 && !toDraft.trim() && resolvedRecipient.email) {
+      setToEmails(parseEmails(resolvedRecipient.email));
     }
-  }, [resolvedRecipient.email, toInput]);
+  }, [resolvedRecipient.email, toEmails.length, toDraft]);
 
-  const [ccInput, setCcInput] = useState(() => {
+  const [ccEmails, setCcEmails] = useState<string[]>(() => {
     const prep = details.preparedByEmail.trim();
-    if (!prep) return "";
-    if (senderEmail && prep.toLowerCase() === senderEmail.trim().toLowerCase()) return "";
-    return prep;
+    if (!prep) return [];
+    if (senderEmail && prep.toLowerCase() === senderEmail.trim().toLowerCase()) return [];
+    return parseEmails(prep);
   });
+  const [ccDraft, setCcDraft] = useState("");
+
+  const suggestedEmails = useMemo(() => {
+    const raw: { email: string; label?: string }[] = [];
+    const seen = new Set<string>();
+    const add = (email: string | null | undefined, label?: string) => {
+      const trimmed = (email ?? "").trim();
+      if (!trimmed || !SIMPLE_EMAIL_RE.test(trimmed)) return;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      raw.push({ email: trimmed, label });
+    };
+    add(details.contactEmail, details.contactName || undefined);
+    for (const c of accountContacts ?? []) {
+      add(c.email, c.fullName || undefined);
+    }
+    add(accountEmail, details.customerCompany || undefined);
+    add(details.preparedByEmail, details.preparedBy || undefined);
+    return raw;
+  }, [details.contactEmail, details.contactName, details.customerCompany, details.preparedByEmail, details.preparedBy, accountContacts, accountEmail]);
   const [subject, setSubject] = useState(
     `Tinius Olsen Proposal ${proposal.proposalNumber} (Rev ${proposal.revisionId}) — ${details.customerCompany}`,
   );
@@ -154,6 +312,8 @@ export function SendProposalEmailDialog({
   const [selectedAttachmentIds, setSelectedAttachmentIds] = useState<number[]>(() =>
     extraAttachments.map((att) => att.id),
   );
+  const [manualFiles, setManualFiles] = useState<File[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -163,12 +323,48 @@ export function SendProposalEmailDialog({
     );
   }
 
+  function handleAddManualFiles(event: ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (picked.length === 0) return;
+    const oversized = picked.find((f) => f.size > MAX_MANUAL_FILE_BYTES);
+    if (oversized) {
+      setError(`"${oversized.name}" exceeds the 25 MB attachment limit.`);
+      return;
+    }
+    setError(null);
+    setManualFiles((prev) => {
+      const existingKeys = new Set(prev.map((f) => `${f.name.toLowerCase()}::${f.size}`));
+      const next = [...prev];
+      for (const file of picked) {
+        const key = `${file.name.toLowerCase()}::${file.size}`;
+        if (!existingKeys.has(key)) {
+          existingKeys.add(key);
+          next.push(file);
+        }
+      }
+      return next;
+    });
+  }
+
+  function removeManualFile(index: number) {
+    setManualFiles((prev) => prev.filter((_, i) => i !== index));
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (submitting) return;
 
-    const to = parseEmails(toInput);
-    const cc = parseEmails(ccInput);
+    const to = mergeEmailLists(toEmails, parseEmails(toDraft));
+    const cc = mergeEmailLists(ccEmails, parseEmails(ccDraft));
+    if (toDraft.trim()) {
+      setToEmails(to);
+      setToDraft("");
+    }
+    if (ccDraft.trim()) {
+      setCcEmails(cc);
+      setCcDraft("");
+    }
     if (to.length === 0) {
       setError("Enter at least one recipient email address in the To field.");
       return;
@@ -249,6 +445,14 @@ export function SendProposalEmailDialog({
         });
       }
 
+      for (const file of manualFiles) {
+        generatedAttachments.push({
+          fileName: file.name,
+          contentType: file.type || "application/octet-stream",
+          contentBase64: await fileToBase64(file),
+        });
+      }
+
       const result = await sendProposalEmail(proposal.id, {
         from: senderEmail?.trim() || null,
         to,
@@ -269,15 +473,6 @@ export function SendProposalEmailDialog({
     }
   }
 
-  const recipientHint =
-    resolvedRecipient.source === "proposal-contact"
-      ? "Auto-populated from the contact on this proposal."
-      : resolvedRecipient.source === "account-contact"
-        ? "Auto-populated from the matching account contact."
-        : resolvedRecipient.source === "account"
-          ? "Auto-populated from the account email."
-          : "No email found on the contact or account — enter recipient email address(es).";
-
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !submitting) onClose(); }}>
       <DialogContent data-testid="send-proposal-email-dialog" className="overflow-x-hidden sm:max-w-2xl">
@@ -291,21 +486,6 @@ export function SendProposalEmailDialog({
             {details.sellingEntity ? ` · ${details.sellingEntity}` : ""}
           </DialogDescription>
         </DialogHeader>
-
-        <div
-          data-testid="send-email-graph-notice"
-          className="flex items-start gap-2 rounded-sm border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-foreground"
-        >
-          <Info aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-          <span>
-            Sends via <strong>Microsoft Graph</strong> from your Microsoft 365 mailbox (saved to Sent Items)
-            {proposal.status === "draft" ? (
-              <> and activates the Proposal from <strong>Draft</strong> to <strong>Active</strong>.</>
-            ) : (
-              <> and records the sent details on this proposal.</>
-            )}
-          </span>
-        </div>
 
         {error && (
           <div role="alert" data-testid="send-email-error" className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
@@ -329,40 +509,60 @@ export function SendProposalEmailDialog({
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="send-email-to" className="mb-1 block text-xs font-medium">
-                To <span className="text-destructive">*</span>
-              </label>
-              <input
-                id="send-email-to"
-                data-testid="input-send-email-to"
-                type="text"
-                autoComplete="off"
-                placeholder="customer@example.com"
-                value={toInput}
-                onChange={(e) => {
-                  userEditedToRef.current = true;
-                  setToInput(e.target.value);
-                  setError(null);
-                }}
-                className={inputClass}
-              />
-              <p className="mt-1 text-[11px] text-muted-foreground">{recipientHint}</p>
-            </div>
-            <div>
-              <label htmlFor="send-email-cc" className="mb-1 block text-xs font-medium">CC (optional)</label>
-              <input
-                id="send-email-cc"
-                data-testid="input-send-email-cc"
-                type="text"
-                autoComplete="off"
-                placeholder="colleague@tiniusolsen.com"
-                value={ccInput}
-                onChange={(e) => { setCcInput(e.target.value); setError(null); }}
-                className={inputClass}
-              />
-            </div>
+          {suggestedEmails.length > 0 && (
+            <datalist id="send-email-suggestions">
+              {suggestedEmails.map((item) => (
+                <option key={item.email.toLowerCase()} value={item.email}>
+                  {item.label ? `${item.label} (${item.email})` : item.email}
+                </option>
+              ))}
+            </datalist>
+          )}
+
+          <div>
+            <label htmlFor="send-email-to" className="mb-1 block text-xs font-medium">
+              To <span className="text-destructive">*</span>
+            </label>
+            <EmailChipInput
+              id="send-email-to"
+              testId="input-send-email-to"
+              emails={toEmails}
+              draft={toDraft}
+              placeholder="Enter email address and press Enter"
+              datalistId={suggestedEmails.length > 0 ? "send-email-suggestions" : undefined}
+              disabled={submitting}
+              onEmailsChange={(next) => {
+                userEditedToRef.current = true;
+                setToEmails(next);
+                setError(null);
+              }}
+              onDraftChange={(next) => {
+                userEditedToRef.current = true;
+                setToDraft(next);
+                setError(null);
+              }}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="send-email-cc" className="mb-1 block text-xs font-medium">CC (optional)</label>
+            <EmailChipInput
+              id="send-email-cc"
+              testId="input-send-email-cc"
+              emails={ccEmails}
+              draft={ccDraft}
+              placeholder="Add CC email address and press Enter"
+              datalistId={suggestedEmails.length > 0 ? "send-email-suggestions" : undefined}
+              disabled={submitting}
+              onEmailsChange={(next) => {
+                setCcEmails(next);
+                setError(null);
+              }}
+              onDraftChange={(next) => {
+                setCcDraft(next);
+                setError(null);
+              }}
+            />
           </div>
 
           <div>
@@ -394,10 +594,31 @@ export function SendProposalEmailDialog({
           </div>
 
           <div className="rounded-sm border border-border bg-muted/20 p-3 space-y-2">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <Paperclip aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
-              Attachments
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Paperclip aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
+                Attachments
+              </p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                disabled={submitting}
+                onChange={handleAddManualFiles}
+                data-testid="input-send-email-manual-files"
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => fileInputRef.current?.click()}
+                data-testid="button-send-email-add-files"
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm border border-border bg-background px-2.5 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
+              >
+                <Plus aria-hidden="true" className="h-3 w-3" />
+                Add files
+              </button>
+            </div>
             <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
               <input
                 type="checkbox"
@@ -429,11 +650,6 @@ export function SendProposalEmailDialog({
                 Selling Entity is <strong>Agent</strong>: only the Proposal report is attached now. Once this proposal is activated and finalized, both the Proposal report and the Order Agency Sheet will be attached.
               </p>
             )}
-            {!isAgent && (
-              <p className="text-[11px] text-muted-foreground">
-                Selling Entity is not Agent: only the Proposal report is attached.
-              </p>
-            )}
             {extraAttachments.map((att) => (
               <label key={att.id} className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
                 <input
@@ -444,6 +660,28 @@ export function SendProposalEmailDialog({
                 />
                 <span className="truncate">{att.fileName}</span>
               </label>
+            ))}
+            {manualFiles.map((file, idx) => (
+              <div
+                key={`${file.name}-${file.size}-${idx}`}
+                data-testid={`send-email-manual-file-${idx}`}
+                className="flex items-center justify-between gap-2 text-xs text-foreground"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <Paperclip aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span className="truncate">{file.name}</span>
+                  <span className="shrink-0 text-[11px] text-muted-foreground">({formatFileSize(file.size)})</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  aria-label={`Remove ${file.name}`}
+                  onClick={() => removeManualFile(idx)}
+                  className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                >
+                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                </button>
+              </div>
             ))}
           </div>
 

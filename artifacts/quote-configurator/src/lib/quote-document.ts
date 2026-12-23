@@ -14,6 +14,8 @@ export type QuoteDocumentDetails = {
   customerReference: string;
   customerCompany: string;
   contactName: string;
+  /** CRM contact id (crm.contact.contactid) when the contact was picked from CRM. */
+  contactId?: string;
   contactEmail: string;
   contactPhone: string;
   customerAddress: string;
@@ -50,9 +52,20 @@ export type QuoteDocumentDetails = {
   includeCommercialText?: boolean;
   opportunityId?: string;
   opportunityTopic?: string;
+  sentFrom?: string;
   sentTo?: string;
   sentDate?: string;
   sentAt?: string;
+  sentEmail?: {
+    from?: string | null;
+    to: string[];
+    cc?: string[];
+    subject?: string;
+    body?: string;
+    attachments?: string[];
+    sentAt?: string;
+    mode?: string;
+  };
   customerId?: string;
   customerProspect?: string;
   sellingEntity?: string;

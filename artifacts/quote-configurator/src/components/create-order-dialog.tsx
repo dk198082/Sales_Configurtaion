@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, CircleAlert, Loader2, PackageCheck, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, CircleAlert, FileText, Loader2, PackageCheck, RefreshCw, XCircle } from "lucide-react";
+import { attachEtoSummaries, etoSummaryMessage } from "@/lib/eto-request";
 import {
   getProposal, missingShippingAddressFields, ProposalValidationError, updateProposal,
   type ProposalDetail, type ShippingAddress,
@@ -27,6 +28,13 @@ const inputClass =
   "w-full rounded-sm border border-input bg-background px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive";
 
 function formatAddressOption(addr: AccountAddress): string {
+  const name = addr.addressName?.trim() || addr.street1?.trim() || "Address";
+  const mappedLabel =
+    addr.mappedToAx === true
+      ? "Mapped to AX - Yes"
+      : addr.mappedToAx === false
+        ? "Mapped to AX - No"
+        : "Mapped to AX - No";
   const parts = [
     addr.street1,
     addr.street2,
@@ -36,7 +44,7 @@ function formatAddressOption(addr: AccountAddress): string {
     addr.postalCode,
     addr.country,
   ].filter(Boolean);
-  return `[${addr.addressType}] ${parts.join(", ")}`;
+  return `${name} (${mappedLabel})${parts.length > 0 ? ` — ${parts.join(", ")}` : ""}`;
 }
 
 export function CreateOrderDialog({
@@ -125,6 +133,8 @@ export function CreateOrderDialog({
   const [creating, setCreating] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [foError, setFoError] = useState<string | null>(null);
+  const [rechecking, setRechecking] = useState(false);
+  const [etoNotice, setEtoNotice] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<FoOrderRecord | null>(null);
   const [missingFields, setMissingFields] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
@@ -168,6 +178,15 @@ export function CreateOrderDialog({
 
   async function handleConfirmCreateOrder() {
     if (submitting) return;
+    const existingFoSo = (details as { foSalesOrder?: { salesOrderNumber?: string } }).foSalesOrder?.salesOrderNumber?.trim();
+    if (proposal.status === "ordered" || existingFoSo) {
+      setFormError(
+        existingFoSo
+          ? `This proposal is already linked to F&O Sales Order ${existingFoSo}. A new order cannot be created.`
+          : "This proposal already has status Ordered. A new order cannot be created.",
+      );
+      return;
+    }
     if (selectedDeliveryIdx === "" || !deliveryAddresses[Number(selectedDeliveryIdx)]) {
       setFormError(
         deliveryAddresses.length === 0
@@ -209,6 +228,12 @@ export function CreateOrderDialog({
       };
       // Save the delivery address and terms first (status unchanged), then check the order for F&O.
       await updateProposal(proposal.id, fields);
+      // The ETO Request summaries are attached (or refreshed) first, so they go to the sales order with the
+      // other attachments. A problem here never stops the order; it is shown in the next step.
+      const eto = await attachEtoSummaries(proposal.id).catch((err: unknown) => ({
+        configured: true, attached: [], skipped: [], error: err instanceof Error ? err.message : "ETO summaries could not be attached.",
+      }));
+      setEtoNotice(etoSummaryMessage(eto));
       const status = await getFoOrderStatus(proposal.id);
       if (!status.configured) {
         // No F&O connection set up yet: mark Ordered as before.
@@ -218,7 +243,7 @@ export function CreateOrderDialog({
       }
       setFoStatus(status);
       setFoChecks(status.checks);
-      setFoError(status.order?.status === "failed" ? status.order.lastError : null);
+      setFoError(null);
       setStep("fo");
     } catch (err) {
       if (err instanceof ProposalValidationError) {
@@ -229,6 +254,22 @@ export function CreateOrderDialog({
       }
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  /** Runs every check again against CRM and F&O (after fixing data there), without closing the dialog. */
+  async function recheck() {
+    if (creating || rechecking) return;
+    setRechecking(true);
+    try {
+      const status = await getFoOrderStatus(proposal.id);
+      setFoStatus(status);
+      setFoChecks(status.checks);
+      setFoError(null);
+    } catch (err) {
+      setFoError(err instanceof Error ? err.message : "The checks could not be run again.");
+    } finally {
+      setRechecking(false);
     }
   }
 
@@ -245,6 +286,10 @@ export function CreateOrderDialog({
       setFoError(result.error);
       if (result.checks) setFoChecks(result.checks);
       if (result.order && foStatus) setFoStatus({ ...foStatus, order: result.order });
+      // Refresh the checks so they show the state after this attempt (the error stays until the next action).
+      if (!result.checks) {
+        getFoOrderStatus(proposal.id).then((st) => { setFoStatus(st); setFoChecks(st.checks); }).catch(() => undefined);
+      }
     } catch (err) {
       setFoError(err instanceof Error ? err.message : "The order could not be created in F&O.");
     } finally {
@@ -272,6 +317,9 @@ export function CreateOrderDialog({
         error={foError}
         created={createdOrder}
         onBack={() => { setStep("address"); setFoError(null); }}
+        rechecking={rechecking}
+        onRecheck={recheck}
+        etoNotice={etoNotice}
         onCreate={() => void handleCreateInFo()}
         onClose={onClose}
         onFinish={() => void finish()}
@@ -303,11 +351,6 @@ export function CreateOrderDialog({
         )}
 
         <div className="space-y-4">
-          <div className="rounded-sm border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-            Verify the customer&apos;s Delivery address and shipping terms below. Next, the app checks that everything the
-            sales order needs is in place in Dynamics 365 F&amp;O before anything is created there.
-          </div>
-
           <div className="space-y-3">
             <div>
               <label htmlFor="order-delivery-address-select" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -478,7 +521,7 @@ const shortDate = (v: unknown) => (typeof v === "string" ? v.slice(0, 10) : "—
 
 /** Step 2: readiness checks, what will be sent, and the button that creates the order in F&O. */
 function FoOrderStep({
-  proposal, status, checks, creating, progress, error, created, onBack, onCreate, onClose, onFinish,
+  proposal, status, checks, creating, progress, error, created, onBack, onCreate, onClose, onFinish, rechecking, onRecheck, etoNotice,
 }: {
   proposal: ProposalDetail;
   status: FoOrderStatus;
@@ -491,6 +534,9 @@ function FoOrderStep({
   onCreate: () => void;
   onClose: () => void;
   onFinish: () => void;
+  rechecking: boolean;
+  onRecheck: () => void;
+  etoNotice: string | null;
 }) {
   const blocking = checks.filter((c) => !c.ok && c.severity === "error");
   const warnings = checks.filter((c) => !c.ok && c.severity === "warning");
@@ -553,10 +599,26 @@ function FoOrderStep({
               </div>
             )}
 
+            {etoNotice && (
+              <div data-testid="fo-eto-summary" className="flex items-start gap-2 rounded-sm border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <FileText aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{etoNotice}</span>
+              </div>
+            )}
+
             <section>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Checks {blocking.length ? `· ${blocking.length} to fix` : "· ready"}{warnings.length ? ` · ${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : ""}
-              </h3>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Checks {blocking.length ? `· ${blocking.length} to fix` : "· ready"}{warnings.length ? ` · ${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : ""}
+                </h3>
+                {!done && (
+                  <button type="button" data-testid="button-fo-recheck" disabled={creating || rechecking} onClick={onRecheck}
+                    className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-1 text-xs font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
+                    <RefreshCw aria-hidden="true" className={`h-3 w-3${rechecking ? " animate-spin" : ""}`} />
+                    {rechecking ? "Checking…" : "Check again"}
+                  </button>
+                )}
+              </div>
               <ul data-testid="fo-checks" className="space-y-1">
                 {sortChecks(checks).map((c) => (
                   <li key={c.id} data-testid={`fo-check-${c.id}`} data-ok={c.ok} className="flex items-start gap-2 text-xs">

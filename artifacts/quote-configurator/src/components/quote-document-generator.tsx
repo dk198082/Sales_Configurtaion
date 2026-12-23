@@ -12,6 +12,7 @@ import {
   type QuoteDocumentDetails,
 } from "@/lib/quote-document";
 import { PROPOSALS_QUERY_KEY, saveProposal } from "@/lib/proposals-api";
+import { setConfiguratorReturnHref } from "@/lib/proposal-draft-session";
 import { useWorkingAs } from "@/hooks/use-working-as";
 
 function loadDetails(priceListId: PriceListId): QuoteDocumentDetails {
@@ -109,6 +110,7 @@ export function QuoteDocumentGenerator({ items, layout, priceListId, priceListLa
       setSavedRevisionId(saved.revisionId);
       try {
         window.localStorage.setItem(DRAFT_PROPOSAL_ID_STORAGE_KEY, String(saved.id));
+        setConfiguratorReturnHref(`/proposals/${saved.id}`);
         window.localStorage.setItem(QUOTE_DOCUMENT_STORAGE_KEY, JSON.stringify({ ...detailsWithNumber, quoteNumber: saved.proposalNumber }));
         window.dispatchEvent(new Event("to-quote:document-updated"));
       } catch { /* ignore */ }

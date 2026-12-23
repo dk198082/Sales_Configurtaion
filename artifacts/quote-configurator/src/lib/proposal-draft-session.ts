@@ -107,10 +107,10 @@ export function setConfiguratorReturnHref(href: string): void {
 
 export function getConfiguratorReturnHref(): string {
   try {
-    const stored = window.localStorage.getItem(EXIT_RETURN_HREF_STORAGE_KEY)?.trim();
-    if (stored && stored.startsWith("/")) return stored;
     const rawId = window.localStorage.getItem(DRAFT_PROPOSAL_ID_STORAGE_KEY)?.trim();
     if (rawId && /^\d+$/.test(rawId)) return `/proposals/${rawId}`;
+    const stored = window.localStorage.getItem(EXIT_RETURN_HREF_STORAGE_KEY)?.trim();
+    if (stored && stored.startsWith("/")) return stored;
   } catch {
     // Fallback to My Proposals grid.
   }
@@ -186,6 +186,7 @@ export async function saveActiveProposalAsDraft(params: {
 
   try {
     window.localStorage.setItem(DRAFT_PROPOSAL_ID_STORAGE_KEY, String(saved.id));
+    setConfiguratorReturnHref(`/proposals/${saved.id}`);
     const savedDetails = { ...nextDetails, quoteNumber: saved.proposalNumber };
     window.localStorage.setItem(QUOTE_DOCUMENT_STORAGE_KEY, JSON.stringify(savedDetails));
     window.dispatchEvent(new Event("to-quote:document-updated"));

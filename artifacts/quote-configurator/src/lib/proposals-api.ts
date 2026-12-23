@@ -342,6 +342,28 @@ export async function addProposalNote(id: number, input: AddProposalNoteInput): 
   return res.json();
 }
 
+export async function updateProposalNote(
+  id: number,
+  noteId: number,
+  input: AddProposalNoteInput,
+): Promise<ProposalNote> {
+  const res = await fetch(`${apiBase()}/${id}/notes/${noteId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      salesOrderNoteId: input.salesOrderNoteId,
+      notesType: input.notesType,
+      restrictions: input.restrictions?.trim() || null,
+      details: input.details?.trim() || null,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(typeof err?.error === "string" ? err.error : "Could not update sales note.");
+  }
+  return res.json();
+}
+
 export async function deleteProposalNote(id: number, noteId: number): Promise<void> {
   const res = await fetch(`${apiBase()}/${id}/notes/${noteId}`, { method: "DELETE" });
   if (!res.ok) throw new Error("Could not delete sales note.");
@@ -387,6 +409,54 @@ export async function uploadProposalAttachment(id: number, file: File, uploadedB
     throw new Error(typeof err?.error === "string" ? err.error : "Could not save attachment record.");
   }
   return saveRes.json();
+}
+
+export type PoAddressCheckResult = {
+  status: "match" | "mismatch" | "missing_proposal_address" | "unreadable";
+  mismatchedFields: string[];
+  matchedFields: string[];
+  proposalAddressSummary: string;
+  poAddressSummary: string | null;
+  message: string;
+};
+
+export type PoParseResult = {
+  readable: boolean;
+  poNumber: string | null;
+  poDeliveryAddress: string | null;
+  addressCheck: PoAddressCheckResult;
+  reason?: string;
+};
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const comma = result.indexOf(",");
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Could not read PO file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function parseProposalPoFile(id: number, file: File): Promise<PoParseResult> {
+  const contentBase64 = await readFileAsBase64(file);
+  const res = await fetch(`${apiBase()}/${id}/parse-po`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fileName: file.name,
+      contentType: file.type || "application/octet-stream",
+      contentBase64,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(typeof err?.error === "string" ? err.error : "Could not read attached PO file.");
+  }
+  return res.json();
 }
 
 export async function deleteProposalAttachment(id: number, attachmentId: number): Promise<void> {

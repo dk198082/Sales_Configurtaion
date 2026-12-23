@@ -19,6 +19,8 @@
 | API Contract & Codegen | OpenAPI (`openapi.yaml`), Orval, `drizzle-zod` | `lib/api-spec/`, `lib/api-client-react/`, `lib/api-zod/` |
 | Authentication & Sessions | Microsoft Entra ID (OIDC Auth Code + PKCE), Admin Console RBAC API, PostgreSQL session store (`app.user_sessions`) | `artifacts/api-server/src/lib/auth.ts`, `src/middlewares/auth.ts`, `src/routes/auth.ts` |
 | Binary Storage | **Azure Blob Storage** (`@azure/storage-blob` + `@azure/identity` `ClientSecretCredential`) for proposal attachments and product picture renditions | `artifacts/api-server/src/lib/attachment-storage.ts`, `src/lib/picture-store.ts` |
+| Email Delivery | **Microsoft Graph API** (`POST /v1.0/users/{from}/sendMail`, OAuth2 client credentials with `Mail.Send`, automatic Draft + `createUploadSession` for attachments > 2.5 MB) | `artifacts/api-server/src/lib/proposal-email.ts` |
+| Dynamics 365 F&O Integration | Direct OData v4 client (`SalesOrderHeadersV2`, `SalesOrderHeaderDocumentAttachments`, `TOSalesOrderHeaderChargeV2`, `SalesOrderLinesV3`, `CustomersV3`, `ContactPersons`, `ReleasedProductsV2`) with per-environment tracking (`app.fo_sales_orders`) | `artifacts/api-server/src/lib/fo-client.ts`, `src/lib/fo-lookups.ts`, `src/lib/fo-order.ts`, `src/routes/fo-orders.ts` |
 | External Image Source | Microsoft SharePoint (Graph API, background-synced into fixed-size `thumb` 480×360 / `view` 1600×1200 JPEG renditions in Azure Blob Storage; never on the viewing path) | `artifacts/api-server/src/lib/sharepoint-images.ts`, `src/lib/picture-renditions.ts` |
 | ETO App Integration | REST proxy to Tinius Olsen ETO App (`ETO_APP_API_KEY`) + read-only lookup from `crm.eto_requests` / `crm.eto_users` | `artifacts/api-server/src/lib/eto-app.ts`, `src/routes/eto-requests.ts` |
 | Container Deployment | Multi-stage Docker build + runtime dependency bundler for Azure Container Apps / App Service | `Dockerfile`, `.dockerignore`, `deploy/docker-runtime-deps.mjs`, `AZURE_DEPLOYMENT.md` |
@@ -77,6 +79,7 @@ Master record for every saved Proposal (`draft`, `sent` [displayed as **Active**
 | `id` | `serial` | PK | Proposal ID |
 | `proposal_number` | `text` | NOT NULL, indexed | `DRAFT-YYYY-XXXXXXXX` for drafts; promoted to 10-character `P-XXXXXXXXXX` on Activate / Send Email |
 | `revision_id` | `integer` | NOT NULL, default `1` | Current revision number (incremented on **Revise**) |
+| `opportunityid` | `uuid` | nullable, indexed (`proposals_opportunityid_idx`) | CRM Opportunity UUID (`crm.vw_proposal_opportunities.opportunityid`), populated automatically on create/update/revision |
 | `customer_company` | `text` | NOT NULL | Customer / prospect account name |
 | `end_user` | `text` | nullable | End user company (optional) |
 | `prepared_by` | `text` | nullable | Salesperson display name |
@@ -174,7 +177,23 @@ User-uploaded product images stored in Azure Blob Storage (combined at read time
 
 - **`d365fo.part_images`**: `id` (`serial PK`), `item_number` (`text NOT NULL`), `object_path` (`text NOT NULL`), `file_name` (`text NOT NULL`), `content_type` (`text NOT NULL`), `sort_order` (`integer NOT NULL default 0`; `0` = primary), `created_at` (`timestamptz`). Indexed on `(item_number, sort_order)`.
 
-#### 11. `public.parts` & `public.part_prices` *(Legacy / Offline Import)*
+#### 11. `app.fo_sales_orders`
+Tracks Dynamics 365 F&O Sales Order creation progress per proposal and per F&O environment (`base_url`), enabling resumable **Continue** without duplicate writes and separating UAT from PROD orders.
+
+| Column | Type | Constraints / Default | Description |
+|---|---|---|---|
+| `proposal_id` | `integer` | PK (with `base_url`) | Proposal ID (`d365fo.proposals.id`) |
+| `base_url` | `text` | PK (with `proposal_id`) | Target F&O OData base URL (UAT vs PROD) |
+| `environment` | `text` | NOT NULL | Environment label (`UAT` or `PROD`) |
+| `data_area_id` | `text` | NOT NULL | F&O company (`TOUS`, `TOUK`, `TOIN`, `TOCN`) |
+| `sales_order_number` | `text` | nullable | Returned F&O Sales Order number once header is created |
+| `status` | `text` | NOT NULL | `in_progress`, `completed`, or `failed` |
+| `done` | `jsonb` | NOT NULL | Step progress (`step`, `totals`, `headerTried`, completed `notes[]`, `charges[]`, `lines[]`, `files[]`) |
+| `last_error` | `text` | nullable | Last F&O OData validation or transport error message |
+| `created_by` | `text` | nullable | Display name of signed-in user who initiated order creation |
+| `updated_at` | `timestamptz` | NOT NULL, `now()` | Last progress update timestamp |
+
+#### 12. `public.parts` & `public.part_prices` *(Legacy / Offline Import)*
 - **`public.parts`**: `item_number` (`text PK`), `description`, `sales_unit`, `sales_classification_1`, `sales_classification_2`, `sales_classification_3`, `item_comm_group`, `item_category`, `test_standard`, `sales_notes`, `commercial_text`, `sort_order`.
 - **`public.part_prices`**: `id` (`serial PK`), `item_number` (`FK → public.parts`), `configuration_code`, `configuration_name`, `price_united_states`, `price_south_america`, `price_europe_asia`, `europe_asia_currency`, `price_china`, `sort_order`.
 
@@ -219,7 +238,10 @@ Sales Group commission rate matrix powering `/sales-groups`, Distributor automat
 | `discount` | Commission / discount percentage (`discountPercent`) |
 
 #### 3. `d365fo.vw_sales_users` (View)
-Worker role lookup executed at Entra ID sign-in to compute `hiddenRegions` in Product Database.
+Worker role lookup executed at Entra ID sign-in to compute `hiddenRegions` in Product Database, and `OrderResponsiblePersonnelNumber` for Dynamics 365 F&O sales orders.
+
+#### 3a. `crm.vw_proposal_opportunities` (View)
+Proposal-to-F&O enrichment view joined by `d365fo.proposals.opportunityid` (or proposal number when present): supplies `opportunityid` (`uuid`), `cf_mappedtoax`, `contact_ax_status`, `cf_contactnumber`, company-specific customer group (`cf_customergroupus/uk/in/cn`), and `toadditionalsupport` for Dynamics 365 F&O pre-flight checks and header/line mapping.
 
 | Column | Purpose |
 |---|---|
@@ -510,16 +532,33 @@ Applied identically on both **Order Details** (`/quote/order-details`) and **Pro
 - Bank Details (`.qd-bank-page`) and Letter of Credit Procedures (`.qd-lc-page`) each start on a dedicated page in both browser print and `jsPDF` export.
 - When `paymentTerms` is Letter of Credit (`LC`), `letterOfCreditFromPaymentAndUsUkIn` resolves the default LC procedure from `companyCode` (`usukin`) and adjusts currency wording to match the proposal's active currency.
 
-**Send Email Rules (`POST /api/proposals/:id/send-email` + `SendProposalEmailDialog`):**
+**Send Email Rules (`POST /api/proposals/:id/send-email` + `SendProposalEmailDialog` + `proposal-email.ts`):**
 - Available on **Draft**, **Active (`sent`)**, and **Accepted** proposals (Draft transitions to Active; Active/Accepted retain status).
+- **Live Microsoft Graph Transport**: Acquires a cached OAuth2 client-credentials token (`AZURE_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, scope `https://graph.microsoft.com/.default`, `Mail.Send` application role) and sends via `POST https://graph.microsoft.com/v1.0/users/{from}/sendMail` (`saveToSentItems: true`). When total binary attachment size exceeds 2.5 MB, automatically uses Graph Draft → inline/chunked `createUploadSession` (3.2 MB chunks) → `POST /messages/{id}/send` (cleaning up failed drafts). `EMAIL_MODE=simulated` is supported only when explicitly set for unit tests.
 - **Sender (`from`)**: Resolved server-side from `signedInUser(res).email` and shown read-only in the UI.
 - **Recipient (`to`)**: Auto-populated in priority order: (1) `details.contactEmail`, (2) matched CRM contact email, (3) `crm.account.emailaddress1`, (4) blank (editable).
-- **Attachments (`resolveProposalEmailAttachments`)**:
+- **Attachments (`resolveProposalEmailAttachments`)**: Streams selected stored attachments from Azure Blob Storage (`downloadAttachmentStream`) and accepts base64 `generatedAttachments` (Proposal Report PDF / Order Agency Sheet PDF, Express JSON limit raised to 35 MB):
   - `Agent` + `draft` or `sent`: **Proposal Report PDF** only.
   - `Agent` + `accepted` (activated & finalized): **Proposal Report PDF** + **Order Agency Sheet PDF** (both checked by default).
   - Non-`Agent` (any status): **Proposal Report PDF** only.
 
-### 4.4 Azure Blob Storage & Product Picture Renditions
+**Sales Pool, Named Place & Finalize & Accept Rules:**
+- **Sales Pool (`deriveSalesPool`)**: Automatically derived on every proposal save/update (`"System"` for system quotes or Software Only; `"Parts"` for Tooling/Accessories/Parts) and stored in `details.salesPool`.
+- **Named Place (`proposal-named-place.ts`)**: Auto-populated strictly from **Delivery Address** (`City, State, Postal/Zip Code` — never Billing/Customer address) on Draft → Active activation and updated live whenever the Delivery Address changes in Proposal Detail or Create Order.
+- **Finalize & Accept (`FinalizeAcceptDialog`)**: Step 1 requires **Requested Ship Date**, **Confirmed Ship Date**, and **Customer Reference / RFQ (PO Number)**. On confirmation, automatically creates a Sales Order Note (`salesOrderNoteId: "Order Shipping Documents Required"`, `notesType: "Shipping Notes"`, `restrictions: "Internal"`) listing all selected Shipping Documents (excluding `None`).
+
+### 4.4 Dynamics 365 F&O Direct Sales Order Integration (`fo-client.ts`, `fo-lookups.ts`, `fo-order.ts`, `routes/fo-orders.ts`)
+
+- **Pre-Flight Readiness Checks (`GET /api/proposals/:id/fo-order`)**: Queries `crm.vw_proposal_opportunities` (additional support, `cf_mappedtoax`, `contact_ax_status`, `cf_contactnumber`, company customer group), `d365fo.vw_sales_users` (personnel number), F&O `CustomersV3` (verifies customer exists in `dataAreaId` and falls back to `CustomerGroupId` when CRM customer group is blank), F&O `ContactPersons` (verifies `ContactPersonId` is active and belongs to the customer's `PartyNumber`; omits with warning otherwise), F&O `ReleasedProductsV2` (verifies every line item is released for the company), and checks for existing orders by `CRMQuoteNum`.
+- **Background Order Creation (`POST /api/proposals/:id/fo-order`, polled via `GET /:id/fo-order/progress`)**: Persists per-environment progress in `app.fo_sales_orders` (keyed by `proposal_id, base_url` so UAT and PROD are tracked independently) with a per-proposal lock. Creates in sequence:
+  1. **Header (`SalesOrderHeadersV2`)** — `dataAreaId`, Delivery Address & `DeliveryAddressLocationId`, Ship Dates, `CRMQuoteNum`/`OrderIDCRM`/`ScribeCRMKey`, `PurchOrderFormNum`, delivery contact & verified `ContactPersonId`, `SalesOrderPoolId`, `CommissionSalesRepresentativeGroupId`, `CustGroup`, `AgencyOrder`, `ExportReason` (Named Place), `InReview: "Yes"`.
+  2. **Notes (`SalesOrderHeaderDocumentAttachments`, `SO Note`)** — from `crm.quote_salesordernotes`.
+  3. **Charges (`TOSalesOrderHeaderChargeV2`)** — built-in Fee items (`Fee-100` … `Fee-340`, overrideable via `FO_CHARGE_CODES`); service items (`SRVTO-*`, `Fee-Calib`, `Fee-Train`, `Fee-Rigging`) remain order lines.
+  4. **Lines (`SalesOrderLinesV3`)** — non-Optional lines with ETO/TBC item resolution, Agency/Distributor commission fields, and catalog classifications.
+  5. **Files (`SalesOrderHeaderDocumentAttachments`, `SO File`)** — every proposal attachment streamed from Azure Blob Storage.
+- **Idempotent Resume & PROD Safeguards**: If any step fails, **Continue** checks existing records in F&O (`CRMQuoteNum`, note name, `ChargeLineNumber`, `CustomersLineNumber`, attachment description) and sends only missing items. When targeting PROD (`FO_ENVIRONMENT=PROD` or non-sandbox `FO_BASE_URL`), the UI shows a red **PROD** badge and requires an explicit confirmation checkbox before creating a real sales order.
+
+### 4.5 Azure Blob Storage & Product Picture Renditions
 
 - **Proposal Attachments (`attachment-storage.ts`)**: Streams uploads/downloads directly to/from Azure Blob Storage (`AZURE_STORAGE_BLOB_ENDPOINT`, `AZURE_STORAGE_CONTAINER_NAME`, `AZURE_STORAGE_TENANT_ID`/`CLIENT_ID`/`CLIENT_SECRET`) with `azure-blob:` prefix in `d365fo.proposal_attachments.storage_path`.
 - **Product Pictures (`sharepoint-images.ts`, `picture-renditions.ts`, `picture-store.ts`)**: SharePoint folder index refreshes in the background (every 10 min); `sharp` builds `thumb` (480×360) and `view` (1600×1200) JPEG renditions stored in Azure Blob Storage and served from memory/blob cache so SharePoint Graph API is never on the user viewing path.
@@ -538,8 +577,9 @@ Applied identically on both **Order Details** (`/quote/order-details`) and **Pro
 | **Part Images** | `GET /api/part-images`, `POST /api/part-images/primary`, `/upload-url`, `/`, `PUT /reorder`, `GET /:id/file`, `GET /sp/:driveItemId/file`, `GET /status`, `DELETE /:id` | Product images & SharePoint fixed-size renditions served from Azure Blob Storage |
 | **Part Placements** | `GET/POST /api/parts/:itemNumber/placements`, `PUT/DELETE /api/parts/:itemNumber/placements/:placementId` | Quote Configurator Location records (Admin writes) |
 | **Opportunities** | `GET /api/opportunities`, `/export`, `/filters`, `/summary`, `/columns`, `/contacts` (includes `accountEmail`), `/addresses`, `/sales-groups`, `/prospect-terms`, `/:id` | Read-only Dynamics CRM opportunities, contacts, account email, addresses (`cf_mappedtoax`, `cf_axrecid`), and AX commercial terms |
-| **Proposals** | `GET /api/proposals`, `/export`, `/:id`, `POST /api/proposals`, `PATCH /api/proposals/:id`, `DELETE /api/proposals/:id` | Full Proposal CRUD, lifecycle transitions, Requested/Confirmed Ship Dates, Excel export |
-| | `POST /api/proposals/:id/revisions`, `POST /:id/send-email`, `POST /:id/mark-sent` | Revision snapshots, email delivery, and Draft→Active (`DRAFT-`→`P-XXXXXXXXXX`) promotion |
+| **Proposals** | `GET /api/proposals`, `/export` (`?view=open\|activated\|all\|archived`), `/:id`, `POST /api/proposals`, `PATCH /api/proposals/:id`, `DELETE /api/proposals/:id` | Full Proposal CRUD (`opportunityid` persisted on create/update/revision), lifecycle transitions, Sales Pool, Named Place, Ship Dates, Excel export |
+| | `POST /api/proposals/:id/revisions`, `POST /:id/send-email`, `POST /:id/mark-sent` | Revision snapshots, live Microsoft Graph email delivery with real PDF/Blob attachments, and Draft→Active (`DRAFT-`→`P-XXXXXXXXXX`) promotion |
+| | `GET/POST /api/proposals/:id/fo-order`, `GET /api/proposals/:id/fo-order/progress` | Dynamics 365 F&O pre-flight readiness checks, background Sales Order creation (Header → Notes → Charges → Lines → SO File), and resumable progress polling |
 | | `POST/DELETE /api/proposals/:id/notes(/:noteId)` | Add or delete Sales Order Notes in `crm.quote_salesordernotes` |
 | | `POST /api/proposals/:id/attachments/upload`, `GET /:id/attachments/:attachmentId/download`, `DELETE /:id/attachments/:attachmentId` | Streaming Azure Blob Storage attachment upload, download, and deletion |
 | **Templates & Users** | `GET /api/users`, `GET/POST /api/templates`, `GET/PATCH/DELETE /api/templates/:templateId`, `PUT /api/templates/:templateId/shares` | User directory, System & User templates, sharing |

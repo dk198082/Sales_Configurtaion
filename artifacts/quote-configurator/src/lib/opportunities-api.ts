@@ -70,6 +70,9 @@ export type Opportunity = {
 export type AccountContact = {
   id: string;
   fullName: string;
+  firstName?: string | null;
+  /** crm.contact.cf_mappedtoax as stored (true / false); null when empty. */
+  mappedToAx?: boolean | null;
   email: string | null;
   mobilePhone: string | null;
   telephone1: string | null;
