@@ -1,8 +1,8 @@
 # Tinius Olsen Sales Configurator — Technical Documentation
 
-*Last updated: December 21, 2026*
+*Last updated: December 22, 2026*
 
-**Document Scope:** Complete technical reference covering system architecture, Microsoft Entra ID authentication & authorization, Azure Blob Storage, database schemas (operational tables, external CRM/D365FO views, and JSON payload contracts), a form-by-form table usage mapping, end-to-end functional flows (including Agent/Distributor commission pricing, Order Agency Sheet, ETO integration, and Proposal Email delivery), Azure container deployment, and the complete REST API surface.
+**Document Scope:** Complete technical reference covering system architecture, Microsoft Entra ID authentication & authorization, Azure Blob Storage, a complete catalog of all operational database tables and external CRM/D365FO views with their full column lists, detailed form-by-form field inventories with exact table/view column mappings, end-to-end functional flows (Agent/Distributor commission pricing, Agent Software Package popup, Customer/AX-mapped address locking, Requested/Confirmed Ship Dates, Order Agency Sheet, ETO integration, Proposal Email delivery, and Bank/LC report pages), and the complete REST API surface.
 
 ---
 
@@ -20,7 +20,7 @@
 | Authentication & Sessions | Microsoft Entra ID (OIDC Auth Code + PKCE), Admin Console RBAC API, PostgreSQL session store (`app.user_sessions`) | `artifacts/api-server/src/lib/auth.ts`, `src/middlewares/auth.ts`, `src/routes/auth.ts` |
 | Binary Storage | **Azure Blob Storage** (`@azure/storage-blob` + `@azure/identity` `ClientSecretCredential`) for proposal attachments and product picture renditions | `artifacts/api-server/src/lib/attachment-storage.ts`, `src/lib/picture-store.ts` |
 | External Image Source | Microsoft SharePoint (Graph API, background-synced into fixed-size `thumb` 480×360 / `view` 1600×1200 JPEG renditions in Azure Blob Storage; never on the viewing path) | `artifacts/api-server/src/lib/sharepoint-images.ts`, `src/lib/picture-renditions.ts` |
-| ETO App Integration | REST proxy to Tinius Olsen ETO App (`ETO_APP_API_KEY`) | `artifacts/api-server/src/lib/eto-app.ts`, `src/routes/eto-requests.ts` |
+| ETO App Integration | REST proxy to Tinius Olsen ETO App (`ETO_APP_API_KEY`) + read-only lookup from `crm.eto_requests` / `crm.eto_users` | `artifacts/api-server/src/lib/eto-app.ts`, `src/routes/eto-requests.ts` |
 | Container Deployment | Multi-stage Docker build + runtime dependency bundler for Azure Container Apps / App Service | `Dockerfile`, `.dockerignore`, `deploy/docker-runtime-deps.mjs`, `AZURE_DEPLOYMENT.md` |
 
 ### 1.2 Database Connection Architecture
@@ -46,32 +46,36 @@ Sign-in is enforced on every `/api/*` endpoint except `/api/healthz`, `/api/logi
 
 ---
 
-## 2. Database & External View Schema Reference
+## 2. Complete Database Tables & Views Reference (With Full Field Lists)
 
 ### 2.1 Operational Application Tables (Read / Write)
 
-#### A. `app.app_users` & `app.user_sessions`
-
-**`app.app_users`** — User directory synchronized on Entra ID login (or powering the local dev **Working as** selector), template ownership, and template sharing.
+#### 1. `app.app_users`
+User directory synchronized on Entra ID login (or powering local dev **Working as**), template ownership, and template sharing.
 
 | Column | Type | Constraints / Default | Description |
 |---|---|---|---|
 | `id` | `serial` | PK | Internal user ID |
 | `name` | `text` | NOT NULL | Display name (matched against `prepared_by` and CRM `owner`) |
-| `email` | `text` | nullable | User email address (matched on Entra ID login; used as Send Email sender) |
+| `email` | `text` | nullable | User email address (matched on Entra ID login; used as Send Email `From`) |
 | `created_at` | `timestamptz` | NOT NULL, `now()` | Record creation timestamp |
 
-**`app.user_sessions`** — `connect-pg-simple` session table (`sid varchar PK`, `sess json NOT NULL`, `expire timestamp(6) NOT NULL`, indexed on `expire`) storing authenticated Entra ID `SessionUser` records and temporary PKCE `pendingLogin` state.
+#### 2. `app.user_sessions`
+PostgreSQL session store (`connect-pg-simple`) for authenticated Microsoft Entra ID sessions and OIDC PKCE state.
 
----
+| Column | Type | Constraints / Default | Description |
+|---|---|---|---|
+| `sid` | `varchar` | PK | Session cookie identifier (`qc.sid`) |
+| `sess` | `json` | NOT NULL | Serialized session payload (`user`, `pendingLogin`) |
+| `expire` | `timestamp(6)` | NOT NULL, indexed | Rolling 12-hour expiration timestamp |
 
-#### B. `d365fo.proposals`
+#### 3. `d365fo.proposals`
 Master record for every saved Proposal (`draft`, `sent` [displayed as **Active**], `accepted`, `ordered`, `archived`).
 
 | Column | Type | Constraints / Default | Description |
 |---|---|---|---|
 | `id` | `serial` | PK | Proposal ID |
-| `proposal_number` | `text` | NOT NULL, indexed | `DRAFT-YYYY-XXXXXXXX` for drafts; promoted to `P-XXXXXX` on Activate / Send Email |
+| `proposal_number` | `text` | NOT NULL, indexed | `DRAFT-YYYY-XXXXXXXX` for drafts; promoted to 10-character `P-XXXXXXXXXX` on Activate / Send Email |
 | `revision_id` | `integer` | NOT NULL, default `1` | Current revision number (incremented on **Revise**) |
 | `customer_company` | `text` | NOT NULL | Customer / prospect account name |
 | `end_user` | `text` | nullable | End user company (optional) |
@@ -88,39 +92,50 @@ Master record for every saved Proposal (`draft`, `sent` [displayed as **Active**
 | `details_json` | `text` | NOT NULL | JSON `QuoteDocumentDetails` payload (see Section 2.3) |
 | `items_json` | `text` | NOT NULL | JSON array of `QuoteItem` line records (see Section 2.3) |
 | `layout_json` | `text` | nullable | JSON `QuoteReviewLayout` (custom line order, system group boundaries) |
-| `shipping_street1..3`, `shipping_city`, `shipping_state`, `shipping_postal_code`, `shipping_country` | `text` | nullable | Delivery address fields (Street 1, City, State, Postal Code, Country required before `ordered`) |
+| `shipping_street1` | `text` | nullable | Delivery Street 1 (required for `ordered`) |
+| `shipping_street2` | `text` | nullable | Delivery Street 2 |
+| `shipping_street3` | `text` | nullable | Delivery Street 3 |
+| `shipping_city` | `text` | nullable | Delivery City (required for `ordered`) |
+| `shipping_state` | `text` | nullable | Delivery State / Province (required for `ordered`) |
+| `shipping_postal_code` | `text` | nullable | Delivery Postal Code (required for `ordered`) |
+| `shipping_country` | `text` | nullable | Delivery Country (required for `ordered`) |
 | `created_by_user_id` | `integer` | nullable | Creator's `app.app_users.id` |
-| `created_at` / `updated_at` | `timestamptz` | NOT NULL, `now()` | Timestamps (`updated_at` indexed) |
+| `created_at` | `timestamptz` | NOT NULL, `now()` | Created timestamp |
+| `updated_at` | `timestamptz` | NOT NULL, `now()`, indexed | Last updated timestamp |
 
-**Indexes:** `proposals_number_idx (proposal_number)`, `proposals_updated_idx (updated_at)`.
+#### 4. `d365fo.proposal_revisions`
+Immutable historical snapshots of every Proposal revision.
 
----
+| Column | Type | Constraints / Default | Description |
+|---|---|---|---|
+| `id` | `serial` | PK | Snapshot row ID |
+| `proposal_id` | `integer` | NOT NULL, FK → `d365fo.proposals(id)` ON DELETE CASCADE | Parent proposal |
+| `revision_id` | `integer` | NOT NULL, indexed with `proposal_id` | Revision number |
+| `summary` | `text` | nullable | Human-readable summary of revision event |
+| `saved_by` | `text` | nullable | User who saved/created the revision |
+| `status` | `text` | NOT NULL, default `'draft'` | Status at snapshot time |
+| `totals_json` | `text` | NOT NULL, default `'[]'` | Totals snapshot |
+| `details_json` | `text` | NOT NULL | `QuoteDocumentDetails` snapshot |
+| `items_json` | `text` | NOT NULL | `QuoteItem[]` snapshot |
+| `layout_json` | `text` | nullable | `QuoteReviewLayout` snapshot |
+| `created_at` | `timestamptz` | NOT NULL, `now()` | Snapshot timestamp |
 
-#### C. `d365fo.proposal_revisions`
-Immutable historical snapshots of every Proposal revision (`proposal_id FK → d365fo.proposals(id) ON DELETE CASCADE`, `revision_id`, `summary`, `saved_by`, `status`, `totals_json`, `details_json`, `items_json`, `layout_json`, `created_at`). Indexed on `(proposal_id, revision_id)`.
-
----
-
-#### D. `d365fo.proposal_attachments`
-Metadata for files attached to a Proposal (customer RFQs, drawings, Customer POs, Accepted Proposal PDFs, and Agent **Order Agency Sheet PDFs**). Binary bytes reside in **Azure Blob Storage** (`storage_path` prefixed with `azure-blob:`).
+#### 5. `d365fo.proposal_attachments`
+Metadata for files attached to a Proposal (RFQs, drawings, Customer POs, Accepted Proposal PDFs, and Agent **Order Agency Sheet PDFs**). Binary content resides in **Azure Blob Storage**.
 
 | Column | Type | Constraints / Default | Description |
 |---|---|---|---|
 | `id` | `serial` | PK | Attachment ID |
-| `proposal_id` | `integer` | NOT NULL, FK → `d365fo.proposals(id)` ON DELETE CASCADE | Parent proposal |
-| `storage_path` | `text` | NOT NULL | Azure Blob Storage key (`azure-blob:<container-blob-path>`) |
+| `proposal_id` | `integer` | NOT NULL, FK → `d365fo.proposals(id)` ON DELETE CASCADE, indexed | Parent proposal |
+| `storage_path` | `text` | NOT NULL | Azure Blob Storage key (`azure-blob:<blob-path>`) |
 | `file_name` | `text` | NOT NULL | Original filename (sanitized via `safeFileName`) |
 | `content_type` | `text` | NOT NULL | MIME type |
-| `size_bytes` | `integer` | NOT NULL | File size (max 25 MB enforced in API) |
+| `size_bytes` | `integer` | NOT NULL | File size in bytes (max 25 MB enforced) |
 | `uploaded_by` | `text` | nullable | Uploader display name (bound from signed-in session) |
 | `created_at` | `timestamptz` | NOT NULL, `now()` | Upload timestamp |
 
-**Indexes:** `proposal_attachments_proposal_idx (proposal_id)`.
-
----
-
-#### E. `crm.quote_salesordernotes` (and legacy `d365fo.proposal_notes`)
-Structured Sales Order Notes linked to proposals by `proposalnumberref` (automatically synced when `DRAFT-...` promotes to `P-...`).
+#### 6. `crm.quote_salesordernotes` *(and legacy `d365fo.proposal_notes`)*
+Structured Sales Order Notes linked to proposals by `proposalnumberref` (automatically synced when `DRAFT-` promotes to `P-`).
 
 | Column | Type | Constraints / Default | Description |
 |---|---|---|---|
@@ -132,77 +147,309 @@ Structured Sales Order Notes linked to proposals by `proposalnumberref` (automat
 | `proposalnumberref` | `text` | NOT NULL, indexed | Linked `proposal_number` |
 | `created_on` | `timestamptz` | NOT NULL, `now()` | Created timestamp |
 
-*(Legacy `d365fo.proposal_notes` remains in schema for backwards compatibility.)*
+*(Legacy `d365fo.proposal_notes`: `id`, `proposal_id FK`, `body`, `author`, `created_at`.)*
 
----
+#### 7. `d365fo.quote_templates`, `d365fo.quote_template_lines`, `d365fo.quote_template_shares`
+Reusable proposal templates storing structure only — never prices, currency, discounts, or Optional flags.
 
-#### F. `d365fo.quote_templates`, `d365fo.quote_template_lines`, `d365fo.quote_template_shares`
-Reusable proposal templates storing structure only (`item_number`, `configuration_code`, `quantity`, `system_number`, `source`) — never prices, currency, discounts, or Optional flags.
-- **`d365fo.quote_templates`**: `id`, `name`, `scope` (`'system' | 'user'`), `price_list_ids text[]`, `owner_user_id FK → app.app_users(id)`, `created_at`, `updated_at`.
-- **`d365fo.quote_template_lines`**: `id`, `template_id FK → quote_templates(id) ON DELETE CASCADE`, `position`, `item_number`, `configuration_code`, `quantity`, `system_number`, `source jsonb`.
-- **`d365fo.quote_template_shares`**: composite PK `(template_id, user_id)` with cascading FKs.
+- **`d365fo.quote_templates`**: `id` (`serial PK`), `name` (`text NOT NULL`), `scope` (`'system' | 'user' NOT NULL`), `price_list_ids` (`text[] NOT NULL`, default `ARRAY['us','sa','eu-asia','cn']`), `owner_user_id` (`integer FK → app.app_users(id) ON DELETE CASCADE`, indexed), `created_at` (`timestamptz`), `updated_at` (`timestamptz`).
+- **`d365fo.quote_template_lines`**: `id` (`serial PK`), `template_id` (`integer FK → quote_templates(id) ON DELETE CASCADE`, indexed), `position` (`integer NOT NULL`), `item_number` (`text NOT NULL`), `configuration_code` (`text`), `quantity` (`integer NOT NULL`), `system_number` (`integer`), `source` (`jsonb`).
+- **`d365fo.quote_template_shares`**: `template_id` (`integer FK ON DELETE CASCADE`), `user_id` (`integer FK → app.app_users(id) ON DELETE CASCADE`, indexed); composite PK `(template_id, user_id)`.
 
----
+#### 8. `d365fo.software_packages`, `d365fo.software_package_lines`, `d365fo.software_package_seeds`
+Pre-bundled Horizon software sets per System Type (`sc1`).
 
-#### G. `d365fo.software_packages`, `d365fo.software_package_lines`, `d365fo.software_package_seeds`
-Pre-bundled Horizon software sets per System Type (`sc1`) with preset `discount_percent numeric(5,2)`. `software_package_seeds` holds one-time seed markers.
+- **`d365fo.software_packages`**: `id` (`serial PK`), `name` (`text NOT NULL`), `sc1` (`text NOT NULL`, indexed), `updated_at` (`timestamptz`).
+- **`d365fo.software_package_lines`**: `id` (`serial PK`), `package_id` (`integer FK → software_packages(id) ON DELETE CASCADE`, indexed), `position` (`integer NOT NULL`), `item_number` (`text NOT NULL`), `configuration_code` (`text`), `quantity` (`integer NOT NULL`), `discount_percent` (`numeric(5,2) NOT NULL default 0`).
+- **`d365fo.software_package_seeds`**: `key` (`text PK`), `applied_at` (`timestamptz`).
 
----
+#### 9. `d365fo.part_placements` & `d365fo.part_placement_seeds`
+Display/record table tracking where catalog items appear in the Configurator (intentionally no FK to parts so catalog refreshes never lose records).
 
-#### H. `d365fo.part_placements` & `d365fo.part_placement_seeds`
-Display/record table mapping catalog `item_number` (no FK to survive catalog refreshes) to `quote_path`, `step`, `system_type`, `model_type`.
+- **`d365fo.part_placements`**: `id` (`serial PK`), `item_number` (`text NOT NULL`, indexed), `quote_path` (`text NOT NULL`), `step` (`text NOT NULL`), `system_type` (`text`), `model_type` (`text`), `updated_at` (`timestamptz`).
+- **`d365fo.part_placement_seeds`**: `key` (`text PK`), `applied_at` (`timestamptz`).
 
----
+#### 10. `d365fo.part_images`
+User-uploaded product images stored in Azure Blob Storage (combined at read time with SharePoint-sourced fixed-size JPEG renditions).
 
-#### I. `d365fo.part_images`
-User-uploaded product images (`id`, `item_number` [no FK], `object_path` in Azure Blob Storage, `file_name`, `content_type`, `sort_order` [`0` = primary], `created_at`). Combined with SharePoint-sourced fixed-size JPEG renditions (`thumb` 480×360, `view` 1600×1200) stored in Azure Blob Storage under `part-pictures/`.
+- **`d365fo.part_images`**: `id` (`serial PK`), `item_number` (`text NOT NULL`), `object_path` (`text NOT NULL`), `file_name` (`text NOT NULL`), `content_type` (`text NOT NULL`), `sort_order` (`integer NOT NULL default 0`; `0` = primary), `created_at` (`timestamptz`). Indexed on `(item_number, sort_order)`.
+
+#### 11. `public.parts` & `public.part_prices` *(Legacy / Offline Import)*
+- **`public.parts`**: `item_number` (`text PK`), `description`, `sales_unit`, `sales_classification_1`, `sales_classification_2`, `sales_classification_3`, `item_comm_group`, `item_category`, `test_standard`, `sales_notes`, `commercial_text`, `sort_order`.
+- **`public.part_prices`**: `id` (`serial PK`), `item_number` (`FK → public.parts`), `configuration_code`, `configuration_name`, `price_united_states`, `price_south_america`, `price_europe_asia`, `europe_asia_currency`, `price_china`, `sort_order`.
 
 ---
 
 ### 2.2 External Read-Only Views, Tables & Functions (Azure PostgreSQL)
 
-| Object | Schema | Type | Purpose & Key Columns |
-|---|---|---|---|
-| `d365fo.vw_crmfopricelist_commercialtext` | `d365fo` | View | Authoritative 2027 Product Catalog (`priceyear = 2027`): `itemnumber`, `itemdesc`, `configuration`, `configurationname`, 4 regional prices, `gbpinternational`, `salesunit`, `salesclassification1/2/3`, `itemcommgroup`, `itemcategory`, `teststandard`, `salesnotes`, `commercialtext`. Cached in memory (`catalog-store.ts`, 5-min TTL). |
-| `d365fo.vw_quote_salesgroup_commission_details` | `d365fo` | View | Sales Group commission rate matrix powering `/sales-groups`, Distributor automatic discount lookup, Agent Agency Fee calculation, and Order Agency Sheet (`salesgroup`, `salesgroupname`, `commissiongroup`, `commissiongroupname`, `discountpercent` / commission %). |
-| `d365fo.vw_sales_users` | `d365fo` | View | Worker role lookup on Entra ID login determining hidden regional price columns (`hiddenRegions`) in Product Database. |
-| `d365fo.vw_proposal_salesgroup_list` | `d365fo` | View | Valid D365FO Sales Groups grouped by Selling Entity / Company Code (`TOUS`, `TOUK`, `TOIN`, `TOCN`, etc.). |
-| `d365fo.vw_proposal_term_options` | `d365fo` | View | Valid AX commercial term dropdown options (`paymentterms`, `deliveryterms`, `modeofdelivery`, `methodofpayment`) for Prospects. |
-| `crm.vw_open_opportunities` | `crm` | View | All open Dynamics CRM opportunities (dynamic column discovery in `opportunity-columns.ts`), including `cf_sellingentity_name`, `cf_usukin_name` regional AX fields, `emailaddress`, and `contactemail`. |
-| `crm.account` | `crm` | Table | Account lookup by `accountid` (UUID) or `name`, returning `accountid`, `name`, `telephone1`, and **`emailaddress1`** (`accountEmail` fallback for Send Proposal Email). |
-| `crm.contact` | `crm` | Table | Active contacts (`statecode = 0`) for an account (`parentcustomerid = accountid`): `contactid`, `fullname`, `emailaddress1`, `mobilephone`, `telephone1`. |
-| `crm.vw_account_customeraddress` | `crm` | View | Invoice (`Billing`) and Delivery (`Shipping`) addresses linked to an account (`parentid = customerid`), including `locationid`, `mappedtoax`, street lines 1–3, city, state, postal code, country, and `addresstype`. |
-| `crm.fn_prospect_term_options(uuid)` | `crm` | Function | Resolves Prospect-specific AX commercial term options for a given Opportunity UUID (falls back to `d365fo.vw_proposal_term_options`). |
-| `public.parts` & `public.part_prices` | `public` | Tables (Legacy) | Local Drizzle tables retained for offline Excel workbook import scripts. Live catalog reads use `d365fo.vw_crmfopricelist_commercialtext`. |
+#### 1. `d365fo.vw_crmfopricelist_commercialtext` (View)
+Authoritative 2027 Product Catalog (`WHERE priceyear = 2027`), cached in memory (`catalog-store.ts`, 5-min TTL).
+
+| Column | Used As / Purpose |
+|---|---|
+| `priceyear` | Filtered to `2027` |
+| `itemnumber` | Catalog Part / Item Number (`itemNumber`) |
+| `itemdesc` | Part Description (`description`) |
+| `configuration` | Configuration Code (`configurationCode`) |
+| `configurationname` | Configuration Name (`configurationName`) |
+| `"United States"` | US regional list price (USD) |
+| `"South America"` | South America regional list price (USD) |
+| `"Europe / Asia"` | Europe / Asia regional list price (USD or GBP) |
+| `gbpinternational` | GBP price indicator/amount for Europe / Asia (`europeAsiaCurrency = 'GBP'` vs `'USD'`) |
+| `"China"` | China regional list price (CNY) |
+| `salesunit` | Sales Unit (`salesUnit`) |
+| `salesclassification1` | SC1 / System Type (`salesClassification1`) |
+| `salesclassification2` | SC2 / Category / Machine / Tooling group (`salesClassification2`) |
+| `salesclassification3` | SC3 / Model Type / `Horiz-LIB` / `Horiz-AFM` (`salesClassification3`) |
+| `itemcommgroup` | Item Commission Group (`itemCommGroup`) — matched to Sales Group commission rates |
+| `itemcategory` | Item Category (`itemCategory`) |
+| `teststandard` | Test Standard (`testStandard`) |
+| `salesnotes` | Internal Sales Notes (`salesNotes`) |
+| `commercialtext` | Proposal Commercial Text (`commercialText`) |
+
+#### 2. `d365fo.vw_quote_salesgroup_commission_details` (View)
+Sales Group commission rate matrix powering `/sales-groups`, Distributor automatic discount, Agent Agency Fee calculation, and Order Agency Sheet.
+
+| Column | Purpose |
+|---|---|
+| `salesgroup` | Sales Group code (matched to Opportunity/Proposal `salesGroup`) |
+| `salesgroupname` | Sales Group display name |
+| `commissiongroup` | Commission Group code (matched to part `itemcommgroup`) |
+| `commissiongroupname` | Commission Group display name (secondary match to `itemcommgroup`) |
+| `discount` | Commission / discount percentage (`discountPercent`) |
+
+#### 3. `d365fo.vw_sales_users` (View)
+Worker role lookup executed at Entra ID sign-in to compute `hiddenRegions` in Product Database.
+
+| Column | Purpose |
+|---|---|
+| email column (auto-discovered, e.g. `email`) | Matched case-insensitively to signed-in Entra ID user email |
+| worker-role column (auto-discovered, e.g. `workerroles` / `roles`) | Determines regional price list visibility |
+
+#### 4. `d365fo.vw_proposal_salesgroup_list` (View)
+Valid D365FO Sales Groups for Prospect selection on Proposal Detail.
+
+| Column | Purpose |
+|---|---|
+| `salesgroup` | Sales Group code |
+| `salesgroup_display` | Human-readable Sales Group display label |
+| `available_commission_groups` | Count of commission groups configured for this Sales Group |
+
+#### 5. `d365fo.vw_proposal_term_options` (View) & `crm.fn_prospect_term_options(uuid)` (Function)
+Valid AX commercial term dropdown options for Prospects, keyed by company (`dataareaid`: `TOUS`, `TOUK`, `TOIN`, `TOCN`).
+
+| Column | Purpose |
+|---|---|
+| `dataareaid` | Company code (`TOUS`, `TOUK`, `TOIN`, `TOCN`) |
+| `field_name` | One of `methodofpayment`, `paymentterms`, `modeofdelivery`, `deliveryterms` |
+| `value` | Option value saved to proposal |
+| `label` | Option display label |
+| `sort_order` | Display ordering |
+
+#### 6. `crm.vw_open_opportunities` (View)
+Live Dynamics CRM open opportunities (columns discovered dynamically at runtime via `opportunity-columns.ts`).
+
+| Logical Field | Source View Column(s) |
+|---|---|
+| Opportunity ID | `opportunityid` / `opportunity_id` / `id` |
+| Customer / Account ID | `customerid` / `accountid` / `parentaccountid` |
+| Topic | `name` / `topic` / `opportunityname` |
+| Potential Customer | `account_name` / `customerid_name` / `customername` |
+| Customer / Prospect | `cf_customerprospect_name` / `customerprospect` |
+| Selling Entity | `cf_sellingentity_name` / `sellingentity` (`Direct`, `Agent`, `Distributor`, etc.) |
+| US / UK / IN / CN | `cf_usukin_name` / `usukin` (selects regional AX columns below & company code) |
+| Price List | `price_list_name` / `pricelevelid_name` |
+| Currency | `currency_code` / `transactioncurrencyid_name` / `isocurrencycode` |
+| Owner | `owner_fullname` / `ownerid_name` |
+| Contact | `parent_contact_name` / `parentcontactid_name` / `contact_fullname` |
+| Contact Email | `emailcontactcontact` / `contact_emailaddress1` / `contactemail` |
+| Opportunity Email | `emailaddress` / `opportunityemail` |
+| Contact Mobile / Home Phone | `contact_mobilephone`, `contact_telephone2`, `account_telephone1` |
+| Primary Address | `address1_line1`, `address1_line2`, `address1_line3`, `address1_city`, `address1_stateorprovince`, `address1_postalcode`, `address1_country` |
+| Regional Account Number | `cf_accountnumberus` / `uk` / `in` / `cn` (or direct `accountnum`) |
+| Regional Sales Group | `cf_salesgroupus` / `uk` / `in` / `cn` (or direct `salesgroup`) |
+| Regional Delivery Terms | `cf_deliverytermsus` / `uk` / `in` / `cn` (or direct `deliveryterm`) |
+| Regional Payment Terms | `cf_paymenttermsus` / `uk` / `in` / `cn` (or direct `paymentterm`) |
+| Regional Mode of Delivery | `cf_modeofdeliveryus` / `uk` / `in` / `cn` (or direct `modeofdelivery`) |
+| Regional Method of Payment | `cf_methodofpaymentus` / `uk` / `in` / `cn` (or direct `methodofpayment`) |
+| Regional Customer Group | `cf_customergroupus` / `uk` / `in` / `cn` (used for ETO Distributor flag `REP → Yes`) |
+| Pipeline / Dates / Status | `estimatedclosedate`, `estimatedvalue`, `actualclosedate`, `actualvalue`, `opportunityratingcode_name`, `closeprobability`, `createdon`, `modifiedon`, `modifiedby_name`, `statecode_name`, `statuscode_name` |
+
+#### 7. `crm.account` (Table)
+Read-only CRM Account lookup used for contacts, primary address fallback, and Send Proposal Email recipient fallback.
+
+| Column | Purpose |
+|---|---|
+| `accountid` | Account UUID |
+| `name` | Account display name |
+| `statecode` | Active (`0`) sort preference |
+| `telephone1` | Fallback account phone (`accountTelephone1`) |
+| `emailaddress1` | Account email fallback (`accountEmail`) for Send Proposal Email |
+| `address1_line1`, `address1_line2`, `address1_line3`, `address1_city`, `address1_stateorprovince`, `address1_postalcode`, `address1_country` | Primary account address fallback when no matching Invoice address exists |
+
+#### 8. `crm.contact` (Table)
+Read-only active CRM contacts linked to an account (`parentcustomerid = accountid AND statecode = 0`).
+
+| Column | Purpose |
+|---|---|
+| `contactid` | Contact UUID |
+| `parentcustomerid` | Linked Account UUID |
+| `statecode` | Filtered to `0` (active) |
+| `fullname` | Contact Name (`contactName`) |
+| `emailaddress1` | Contact Email (`contactEmail`) |
+| `mobilephone` | Contact Mobile Phone (`contactPhone` primary) |
+| `telephone1` | Secondary phone |
+
+#### 9. `crm.vw_account_customeraddress` (View)
+Read-only Billing (`Invoice`) and Shipping (`Delivery`, `Alternate Delivery`, `Third Party Shipping Address`) addresses linked to a CRM account (`parentid = accountid`).
+
+| Column | Purpose |
+|---|---|
+| `customeraddressid` | Address UUID (`id`) |
+| `parentid` | Account UUID |
+| `addressnumber` | Sequence number (`addressNumber`) |
+| `addresstypecode_label` | Address type: `Invoice`, `Delivery`, `Alternate Delivery`, `Third Party Shipping Address` |
+| `name` | Address name (`addressName`) |
+| `line1`, `line2`, `line3` | Street lines 1–3 (`street1..3`) |
+| `city` | City (`city`) |
+| `stateorprovince` | State / Province (`state`) |
+| `postalcode` | Postal / Zip Code (`postalCode`) |
+| `country` | Country (`country`) |
+| `cf_axrecid` | ERP Location ID (`locationId` → `billingLocationId` / `shippingLocationId`) |
+| `cf_mappedtoax` | Boolean Mapped to AX status (`mappedToAx` → `billingMappedToAx` / `shippingMappedToAx`; locks address fields on Customer accounts when `true`) |
+
+#### 10. `crm.eto_requests` & `crm.eto_users` (Read-Only Tables)
+Used by `GET /api/eto/requests/mine` to show ETO requests submitted by the signed-in user.
+
+- **`crm.eto_requests`**: `id`, `eto_number`, `customer_name`, `quote_number`, `stage`, `request_type`, `machine_type`, `custom_details`, `submitted_by_id`, `created_at`.
+- **`crm.eto_users`**: `id`, `email` (joined on `u.id = r.submitted_by_id`).
+
+---
 
 ### 2.3 Key JSON Payload Contracts (Inside `d365fo.proposals`)
 
-- **`details_json` (`QuoteDocumentDetails`)**: Stores `quoteNumber`, `quoteDate`, `validUntil`, `customerCompany`, `customerProspect` (`Customer` | `Prospect`), `accountNumber`, `salesGroup`, `sellingEntity`, `companyCode`, `contactName`, `contactEmail`, `contactPhone`, `billToAddress`, structured `addressStreet1..3` / `addressCity` / `addressState` / `addressPostalCode` / `addressCountry`, `billingLocationId`, `billingMappedToAx`, `shippingLocationId`, `shippingMappedToAx`, `shipMethod`, `deliveryTerms`, `namedPlace`, `paymentTerms`, `paymentMethod`, `warrantyPeriod`, `warrantyTerms`, `bankDocument`, `letterOfCredit`, `shippingDocuments`, `leadTime`, `endUser`, `preparedBy`, `preparedByEmail`, `notes`, `paperSize` (`letter` | `a4`), `showDiscounts`, `includeOptional`, `includeImages`, `includeCommercialText`, `opportunityId`, `opportunityTopic`, `sentFrom`, `sentTo`, `sentDate`, and `sentAt`.
-- **`items_json` (`QuoteItem[]`)**: Each line stores `itemNumber`, `displayItemNumber` (TBC/ETO), `etoRequestNumber`, `description`, `configurationCode`, `configurationName`, `quantity`, `prices` (all 4 regional prices + EU/Asia currency), `discount` (`{ mode: 'percent' | 'amount', value, currency? }`), `optional`, `isLibrary`, `packageDiscount`, `itemCommGroup`, **`agencySalesPrice`**, **`agencyCommissionDiscount`**, **`agencyFee`**, `systemNumber`, and `source` (configurator step context for **Go to selection**).
+- **`details_json` (`QuoteDocumentDetails`)**: Stores `quoteNumber`, `quoteDate`, `validUntil`, `customerCompany`, `customerProspect` (`Customer` | `Prospect`), `accountNumber`, `salesGroup`, `sellingEntity`, `companyCode`, `contactName`, `contactEmail`, `contactPhone`, `billToAddress`, structured `addressStreet1..3` / `addressCity` / `addressState` / `addressPostalCode` / `addressCountry`, `billingLocationId`, `billingMappedToAx`, `shippingLocationId`, `shippingMappedToAx`, `shipMethod`, `deliveryTerms`, `namedPlace`, `paymentTerms`, `paymentMethod`, **`requestedShipDate`**, **`confirmedShipDate`**, `warrantyPeriod`, `warrantyTerms`, `bankDocument`, `letterOfCredit`, `shippingDocuments`, `leadTime`, `endUser`, `preparedBy`, `preparedByEmail`, `notes`, `paperSize` (`letter` | `a4`), `showDiscounts`, `showNetOnly`, `printConfigline`, `includeOptional`, `includeImages`, `includeCommercialText`, `opportunityId`, `opportunityTopic`, `sentFrom`, `sentTo`, `sentDate`, and `sentAt`.
+- **`items_json` (`QuoteItem[]`)**: Each line stores `itemNumber`, `displayItemNumber` (TBC/ETO), `etoRequestNumber`, `description`, `configurationCode`, `configurationName`, `quantity`, `prices` (all 4 regional prices + EU/Asia currency), `discount` (`{ type: 'percent' | 'amount', value, currency? }`), `optional`, `horizonLibrary`, `packageDiscount`, `distributorDiscount`, `itemCommGroup`, **`agencySalesPrice`**, **`agencyCommissionDiscount`**, **`agencyFee`**, `systemNumber`, and `source` (configurator step context for **Go to selection**).
 - **`layout_json` (`QuoteReviewLayout`)**: Custom drag-and-drop line ordering and System group boundaries across Review Proposal and PDF rendering.
 
 ---
 
-## 3. Forms, Pages & Dialogs — Table Usage Matrix
+## 3. Detailed Forms, Fields & Table/View Column Mapping
 
-| Page / Form / Dialog | Route / Trigger | Key Form Fields & Actions | Tables / Views / Services Read | Tables / Stores Written |
+### 3.1 Order Details Form (`quote-order-details.tsx` — `/quote/order-details`)
+
+**Linked Tables / Views:**
+- **Read:** `crm.vw_open_opportunities` (prefilled into draft on Create Proposal), `crm.contact`, `crm.account`, `crm.vw_account_customeraddress`, browser `localStorage` (`to-quote:document:v1`)
+- **Write:** Browser `localStorage` draft → persisted to `d365fo.proposals` (`details_json` & top-level columns) on **Save and Review Proposal**
+
+| Form Field | Control Type | Editability / Rules | Source Table / View & Column | Saved To |
 |---|---|---|---|---|
-| **Sign-In Gate** (`auth-session.tsx`) | All routes when unauthenticated | Microsoft Entra ID OIDC login redirect, `/api/me` session hydration, Sign Out | `app.user_sessions`, `app.app_users`, `d365fo.vw_sales_users`, Admin Console API | `app.user_sessions`, `app.app_users` |
-| **Home Dashboard** (`home.tsx`) | `/` | KPI cards (Open Opportunities, Open Proposals, **ETO Request KPI Cards**, Catalog Parts, Templates), Recent Proposals, Draft Proposals, **New Proposal** | `d365fo.proposals`, `crm.vw_open_opportunities`, `d365fo.vw_crmfopricelist_commercialtext`, `d365fo.quote_templates`, ETO App API | None |
-| **Proposals Grid** (`proposals.tsx`) | `/proposals` | **Open / All / Archived** view tabs, inline search, per-column filters, sorting, pagination, **Export to Excel**, **New Proposal** | `d365fo.proposals` | None |
-| **Proposal Detail** (`proposal-detail.tsx`) | `/proposals/:id` | **Header / Lines / Addresses** tabs, CRM contact/address pickers, **Revisions**, **Attachments** (Azure Blob), **Sales Notes** (`crm.quote_salesordernotes`), **ETO Requests**, **Order Agency Sheet**, lifecycle buttons | `d365fo.proposals`, `proposal_revisions`, `proposal_attachments`, `crm.quote_salesordernotes`, `crm.vw_open_opportunities`, `crm.account`, `crm.contact`, `crm.vw_account_customeraddress`, `d365fo.vw_proposal_salesgroup_list`, `d365fo.vw_quote_salesgroup_commission_details`, ETO App API, Azure Blob Storage | `d365fo.proposals`, `proposal_revisions`, `proposal_attachments`, `crm.quote_salesordernotes`, Azure Blob Storage |
-| **Order Agency Sheet Viewer** (`order-agency-sheet.tsx`) | Modal from Proposal Detail & Review Proposal | Item Number, Qty, Actual Price, Gross Amount, Agency Sales Price, Agency Net, Discount (Comm %), Diff, Agency Commission, Total Agency Commission; **Print / Save PDF** & **Export CSV** | `d365fo.vw_crmfopricelist_commercialtext`, `d365fo.vw_quote_salesgroup_commission_details` | None |
-| **Send Proposal Email Dialog** (`send-proposal-email-dialog.tsx`) | Modal from Draft, Active, or Accepted Proposal Detail | Read-only **From** (signed-in user's email), auto-populated **To** (proposal contact → matched CRM contact → `crm.account.emailaddress1` → manual entry), CC, Subject, Body, selling-entity-aware **Attachments** (Proposal Report; + Order Agency Sheet only for Agent when Accepted) | `d365fo.proposals`, `d365fo.proposal_attachments`, `crm.account`, `crm.contact`, `app.user_sessions` | `d365fo.proposals` (`status='sent'` if Draft, promotes `DRAFT-`→`P-`, records `sentFrom`/`sentTo`/`sentDate`/`sentAt`), `d365fo.proposal_revisions` |
-| **Activate Dialog** (`mark-proposal-sent-dialog.tsx`) | Modal from Draft Proposal Detail | **Sent To** (required), **Sent Date** (required) | `d365fo.proposals` | `d365fo.proposals` (`status='sent'`, promotes `DRAFT-`→`P-`), `d365fo.proposal_revisions` |
-| **Finalize & Accept Dialog** (`finalize-accept-dialog.tsx`) | Modal from Active Proposal Detail | 2-step wizard: (1) Attach Customer PO(s), (2) Preview ACCEPTED-stamped PDF & Confirm. Generates & uploads Accepted Proposal PDF; for **Agent** proposals also generates & uploads **Order Agency Sheet PDF** | `d365fo.proposals`, `d365fo.proposal_attachments`, `d365fo.vw_crmfopricelist_commercialtext`, `d365fo.vw_quote_salesgroup_commission_details`, `d365fo.part_images` | `d365fo.proposals` (`status='accepted'`), `d365fo.proposal_attachments`, Azure Blob Storage |
-| **Create Order Dialog** (`create-order-dialog.tsx`) | Modal from Accepted Proposal Detail | Delivery-only Ship To Address dropdown (required), Ship Method, Delivery Terms, Named Place | `d365fo.proposals`, `crm.vw_account_customeraddress`, `crm.fn_prospect_term_options`, `d365fo.vw_proposal_term_options` | `d365fo.proposals` (`status='ordered'`, `shipping_*`, `details_json`) |
-| **Opportunities Grid & Detail** (`opportunities.tsx`, `opportunity-detail.tsx`) | `/opportunities`, `/opportunities/:id` | Search, per-column filters, **Export to Excel**, Associated Proposals, **Create Proposal** | `crm.vw_open_opportunities`, `d365fo.proposals` | Browser `localStorage` draft on Create Proposal |
-| **ETO Requests** (`eto-requests.tsx`, `proposal-eto-requests.tsx`) | `/eto-requests` & Proposal Detail | Live ETO list, filters, detail inspection, proposal-linked ETOs | ETO App API (`lib/eto-app.ts`) | ETO App API (when creating/updating) |
-| **Sales Group Grid** (`sales-groups.tsx`) | `/sales-groups` | Read-only searchable/filterable Sales Group commission percentage matrix | `d365fo.vw_quote_salesgroup_commission_details` | None |
-| **Product Database & Part Detail** (`database.tsx`, `part-detail-page.tsx`) | `/database`, `/parts/:itemNumber` | Search, filters, worker-role-filtered regional pricing, **Export to Excel**, Commercial Text, **Product Images** (Azure Blob + SharePoint renditions), **Configurator Locations** | `d365fo.vw_crmfopricelist_commercialtext`, `d365fo.part_images`, `d365fo.part_placements`, Azure Blob Storage, SharePoint Graph API | `d365fo.part_images`, `d365fo.part_placements`, Azure Blob Storage |
-| **Guided Configurator** (`quote.tsx` + steps) | `/quote/:step?` | Multi-system configuration, Agent Agency Sales Price & Agency Fee, Distributor auto commission discount, Order Details, Review Proposal, Order Agency Sheet, Save as Template, Generate Proposal | `d365fo.vw_crmfopricelist_commercialtext`, `d365fo.vw_quote_salesgroup_commission_details`, `d365fo.quote_templates`, `d365fo.software_packages`, `d365fo.proposals`, `d365fo.part_images` | `d365fo.proposals`, `d365fo.proposal_revisions`, `d365fo.quote_templates`, browser `localStorage` |
-| **Template Proposals** (`templates.tsx`) | `/templates` | Manage System (Admin), My Templates, Shared With Me; Price Lists, Add Parts, reorder, share | `d365fo.quote_templates`, `quote_template_lines`, `quote_template_shares`, `app.app_users` | `d365fo.quote_templates`, `quote_template_lines`, `quote_template_shares` |
-| **Software Packages** (`software-packages.tsx`) | `/software-packages` | Create/edit/delete Horizon software packages (Admin) | `d365fo.software_packages`, `software_package_lines`, `d365fo.vw_crmfopricelist_commercialtext` | `d365fo.software_packages`, `software_package_lines` |
+| Proposal Number | Read-only text | Auto-assigned (`DRAFT-...` or `P-XXXXXXXXXX`) | `d365fo.proposals.proposal_number` | `proposals.proposal_number`, `details_json.quoteNumber` |
+| Customer Name | Text | **Read-only** when `customerProspect = Customer` | `crm.vw_open_opportunities.account_name` (`potentialCustomer`) | `proposals.customer_company`, `details_json.customerCompany` |
+| Account Contact Selector | Dropdown | Always selectable when account contacts exist | `crm.contact` (`contactid`, `fullname`, `emailaddress1`, `mobilephone`) + `crm.account.telephone1` | Populates Contact Name, Email, Phone |
+| Contact Name | Text | **Read-only** when `customerProspect = Customer` | `crm.vw_open_opportunities.parent_contact_name` or `crm.contact.fullname` | `details_json.contactName` |
+| Email | Email | **Read-only** when `customerProspect = Customer` | `crm.vw_open_opportunities.contact_emailaddress1` / `emailaddress` or `crm.contact.emailaddress1` | `details_json.contactEmail` |
+| Phone Number | Tel | **Read-only** when `customerProspect = Customer` | `crm.vw_open_opportunities.contact_mobilephone` / `account_telephone1` or `crm.contact.mobilephone` | `details_json.contactPhone` |
+| Prepared by | Dropdown | Owner list from CRM opportunities; defaults to signed-in user | `crm.vw_open_opportunities.owner_fullname` / `app.app_users.name` | `proposals.prepared_by`, `details_json.preparedBy` |
+| End User | Text | Editable | User input | `proposals.end_user`, `details_json.endUser` |
+| Billing Address Lookup | Dropdown | Always selectable (Invoice / Primary addresses) | `crm.vw_account_customeraddress` (`addresstypecode_label IN ('Invoice')`) + `crm.account.address1_*` | Populates Street 1–3, City, State, Zip, Country, `billingLocationId`, `billingMappedToAx` |
+| Street 1, 2, 3 / City / State / Zip / Country | Text (7 fields) | **Read-only** when `customerProspect = Customer` AND `Mapped to AX = Yes` | `crm.vw_open_opportunities.address1_*` or `crm.vw_account_customeraddress` (`line1..3`, `city`, `stateorprovince`, `postalcode`, `country`) | `details_json.addressStreet1..3`, `addressCity`, `addressState`, `addressPostalCode`, `addressCountry`, `billToAddress` |
+| Mapped to AX | Read-only badge | Shows `Yes` / `No` when resolved | `crm.vw_account_customeraddress.cf_mappedtoax` | `details_json.billingMappedToAx` |
+| Ship Method | Dropdown | Editable | `crm.vw_open_opportunities.cf_modeofdelivery*` | `details_json.shipMethod` |
+| Named Place | Text | Editable | User input | `details_json.namedPlace` |
+| Payment Terms | Dropdown | Editable; selecting `LC` auto-selects Letter of Credit | `crm.vw_open_opportunities.cf_paymentterms*` | `details_json.paymentTerms` |
+| Delivery Terms | Dropdown | Editable | `crm.vw_open_opportunities.cf_deliveryterms*` | `details_json.deliveryTerms` |
+| **Requested Ship Date** | Date | Editable (required at Finalize & Accept) | User input / `details_json.requestedShipDate` | `details_json.requestedShipDate` |
+| **Confirmed Ship Date** | Date | Editable (required at Finalize & Accept) | User input / `details_json.confirmedShipDate` | `details_json.confirmedShipDate` |
+| Terms Warranty | Dropdown | Defaults from `cf_usukin_name` | Derived from `details_json.companyCode` | `details_json.warrantyTerms` |
+| Warranty Period | Radio group | 12 / 24 / 36 months | Default `12 months` | `details_json.warrantyPeriod` |
+| Shipping Documents | Checkboxes | Multi-select (`None`, Commercial Invoice, Packing List, etc.) | User input | `details_json.shippingDocuments` |
+| Bank Document | Dropdown | Drives dedicated Bank Details page on Proposal PDF | Constant option list | `details_json.bankDocument` |
+| Letter of Credit | Dropdown | Drives dedicated LC Procedures page on Proposal PDF | Derived from `paymentTerms` + `companyCode` | `details_json.letterOfCredit` |
+
+---
+
+### 3.2 Proposal Detail — Header Tab (`proposal-detail.tsx` — `/proposals/:id`)
+
+**Linked Tables / Views:**
+- **Read:** `d365fo.proposals`, `crm.vw_open_opportunities`, `crm.account`, `crm.contact`, `d365fo.vw_proposal_salesgroup_list`, `crm.fn_prospect_term_options`, `d365fo.vw_proposal_term_options`
+- **Write:** `d365fo.proposals` (`PATCH /api/proposals/:id`)
+
+| Form Field | Control Type | Editability / Rules | Source Table / View & Column | Saved To |
+|---|---|---|---|---|
+| Customer Name * | Text | **Read-only** when `Customer / Prospect = Customer` | `d365fo.proposals.customer_company` / `crm.vw_open_opportunities.account_name` | `proposals.customer_company`, `details_json.customerCompany` |
+| Customer / Prospect | Dropdown | **Disabled** when `Customer` | `crm.vw_open_opportunities.cf_customerprospect_name` | `details_json.customerProspect` |
+| Account Number | Text | **Read-only** when `Customer`; disabled when `Prospect` | `crm.vw_open_opportunities.cf_accountnumber*` | `details_json.accountNumber` |
+| Contact Selector | Dropdown | Always selectable when account contacts exist | `crm.contact` (`contactid`, `fullname`, `emailaddress1`, `mobilephone`) | Updates Contact Name, Email, Phone |
+| Contact Name / Email / Phone | Text / Email / Tel | **Read-only** when `Customer / Prospect = Customer` | `crm.contact` (`fullname`, `emailaddress1`, `mobilephone`) / `crm.account.telephone1` | `details_json.contactName`, `contactEmail`, `contactPhone` |
+| Prepared By | Dropdown | Editable | `crm.vw_open_opportunities.owner_fullname` | `proposals.prepared_by`, `details_json.preparedBy` |
+| Proposal Date / Valid Until | Date | Editable | `d365fo.proposals.quote_date`, `valid_until` | `proposals.quote_date`, `valid_until`, `details_json` |
+| Sales Group | Dropdown (Prospect) / Text | Prospect picks from `d365fo.vw_proposal_salesgroup_list` | `d365fo.vw_proposal_salesgroup_list.salesgroup` or `crm.vw_open_opportunities.cf_salesgroup*` | `details_json.salesGroup` |
+| Payment Terms / Ship Method / Delivery Terms / Payment Method | Dropdown / Text | Prospect options from `crm.fn_prospect_term_options` / `d365fo.vw_proposal_term_options` | `crm.vw_open_opportunities.cf_*` or `d365fo.vw_proposal_term_options` (`field_name`, `value`, `label`) | `details_json.paymentTerms`, `shipMethod`, `deliveryTerms`, `paymentMethod` |
+| Named Place / Customer Ref / End User | Text | Editable | `details_json` / `proposals.end_user` | `details_json`, `proposals.end_user` |
+| **Requested Ship Date** | Date | Editable; auto-populated from Finalize & Accept | `details_json.requestedShipDate` | `details_json.requestedShipDate` |
+| **Confirmed Ship Date** | Date | Editable; auto-populated from Finalize & Accept | `details_json.confirmedShipDate` | `details_json.confirmedShipDate` |
+| Machine Type | Read-only text | Derived from `items_json` machine `source.classification1/3` | `d365fo.proposals.items_json` | Display only |
+| Terms Warranty / Warranty Period / Shipping Documents / Bank Document / Letter of Credit | Selects / Radios / Checkboxes | Editable | `details_json` | `details_json` |
+
+---
+
+### 3.3 Proposal Detail — Addresses Tab (`proposal-detail.tsx` — `/proposals/:id`)
+
+**Linked Tables / Views:**
+- **Read:** `d365fo.proposals`, `crm.vw_account_customeraddress`, `crm.account`
+- **Write:** `d365fo.proposals` (`details_json` for billing; `shipping_*` columns + `details_json` for shipping)
+
+| Form Section & Field | Control Type | Editability / Rules | Source Table / View & Column | Saved To |
+|---|---|---|---|---|
+| **Billing Address Lookup** | Dropdown | Always selectable (`Invoice` & `Primary` addresses) | `crm.vw_account_customeraddress` (`addresstypecode_label = 'Invoice'`) + `crm.account.address1_*` | Populates Customer Address fields, `billingLocationId`, `billingMappedToAx` |
+| Customer Address (Street 1–3, City, State, Zip, Country) | Text (7 fields) | **Read-only** when `Customer` AND `Mapped to AX = Yes` | `crm.vw_account_customeraddress` (`line1..3`, `city`, `stateorprovince`, `postalcode`, `country`) | `details_json.addressStreet1..3`, `addressCity`, `addressState`, `addressPostalCode`, `addressCountry`, `billToAddress` |
+| Billing Location ID / Mapped to AX | Read-only | Always read-only | `crm.vw_account_customeraddress.cf_axrecid`, `cf_mappedtoax` | `details_json.billingLocationId`, `billingMappedToAx` |
+| **Shipping Address Lookup** & Copy Customer | Dropdown / Button | Always selectable (`Delivery`, `Alternate Delivery`, `Third Party Shipping Address`) | `crm.vw_account_customeraddress` (`addresstypecode_label IN (...)`) | Populates Shipping Address fields, `shippingLocationId`, `shippingMappedToAx` |
+| Shipping Address (Street 1–3, City, State, Postal Code, Country) | Text (7 fields) | **Read-only** when `Customer` AND `Mapped to AX = Yes`; required before `Ordered` | `crm.vw_account_customeraddress` (`line1..3`, `city`, `stateorprovince`, `postalcode`, `country`) | `proposals.shipping_street1..3`, `shipping_city`, `shipping_state`, `shipping_postal_code`, `shipping_country` |
+| Shipping Location ID / Mapped to AX | Read-only | Always read-only | `crm.vw_account_customeraddress.cf_axrecid`, `cf_mappedtoax` | `details_json.shippingLocationId`, `shippingMappedToAx` |
+
+---
+
+### 3.4 Proposal Detail — Lines, Sales Notes, Attachments, Revisions & ETO Sections
+
+| Section | Fields | Source Table / View & Columns | Written To |
+|---|---|---|---|
+| **Lines Tab** | System, Item Number / Configuration, Description, Qty, Optional, Currency Totals | `d365fo.proposals.items_json`, `totals_json` | Edited via Configurator (**Resume / Edit Lines**) |
+| **Sales Order Notes** | Note ID (`sales_order_note_id`), Note Type (`notes_type`), Restrictions (`restrictions`), Details (`details`) | `crm.quote_salesordernotes` (filtered by `proposalnumberref = proposal_number`) | `crm.quote_salesordernotes` (`POST`/`DELETE`) |
+| **Attachments** | File upload (max 25 MB), File Name, Size, Uploaded By, Download/Delete | `d365fo.proposal_attachments` + Azure Blob Storage | `d365fo.proposal_attachments` + Azure Blob Storage |
+| **Revisions** | Rev #, Status, Summary, Saved By, Timestamp, View Snapshot | `d365fo.proposal_revisions` (`proposal_id`, `revision_id`, `summary`, `saved_by`, `status`, `details_json`, `items_json`) | `d365fo.proposal_revisions` (on Revise / Activate / Send Email) |
+| **Linked ETO Requests** | ETO #, Stage, Request Type, Machine Type, Custom Details | ETO App API (`/eto-requests?quoteNumber=...`) | ETO App API |
+
+---
+
+### 3.5 Lifecycle & Pricing Dialogs — Field-to-Table Mapping
+
+| Dialog | Form Fields & Rules | Source Tables / Views & Columns | Written To |
+|---|---|---|---|
+| **Finalize & Accept Proposal** (`finalize-accept-dialog.tsx`) | Step 1: **Requested Ship Date \*** (required), **Confirmed Ship Date \*** (required), Purchase Order file upload (drag & drop, max 25 MB each). Step 2: Preview ACCEPTED PDF + summary of dates & files to attach. | `d365fo.proposals` (`details_json`, `items_json`, `layout_json`), `d365fo.vw_crmfopricelist_commercialtext` (`itemcommgroup`), `d365fo.vw_quote_salesgroup_commission_details` (`discount`), `d365fo.part_images` | `d365fo.proposals` (`status='accepted'`, `details_json.requestedShipDate`, `details_json.confirmedShipDate`), `d365fo.proposal_attachments` + Azure Blob Storage (PO files, Accepted Proposal PDF, and for Agent: Order Agency Sheet PDF) |
+| **Create Order** (`create-order-dialog.tsx`) | Delivery Address dropdown * (required; `Delivery` type only), read-only Street 1–3 / City / State / Postal Code / Country, Ship Method, Delivery Terms, Named Place | `crm.vw_account_customeraddress` (`addresstypecode_label = 'Delivery'`, `line1..3`, `city`, `stateorprovince`, `postalcode`, `country`, `cf_axrecid`, `cf_mappedtoax`), `crm.fn_prospect_term_options` / `d365fo.vw_proposal_term_options` | `d365fo.proposals` (`status='ordered'`, `shipping_*`, `details_json.shipMethod`, `deliveryTerms`, `namedPlace`, `shippingLocationId`, `shippingMappedToAx`) |
+| **Send Proposal Email** (`send-proposal-email-dialog.tsx`) | Read-only **From** (`app.app_users.email` from Entra ID session), **To** (auto-filled from `details_json.contactEmail` → `crm.contact.emailaddress1` → `crm.account.emailaddress1`), CC, Subject, Body, Attachment checkboxes (Proposal Report PDF; + Order Agency Sheet PDF only when `sellingEntity = Agent` and `status = accepted`) | `app.user_sessions`, `d365fo.proposals`, `d365fo.proposal_attachments`, `crm.contact.emailaddress1`, `crm.account.emailaddress1` | `d365fo.proposals` (promotes `DRAFT-` → `P-XXXXXXXXXX` and `draft` → `sent`, saves `sentFrom`/`sentTo`/`sentDate`/`sentAt`), `d365fo.proposal_revisions` |
+| **Activate Proposal** (`mark-proposal-sent-dialog.tsx`) | **Sent To \***, **Sent Date \*** | `d365fo.proposals` | `d365fo.proposals` (`status='sent'`, promotes `DRAFT-` → `P-XXXXXXXXXX`, `details_json.sentTo/sentDate`), `d365fo.proposal_revisions` |
+| **Add Item Dialog** (`quote-add-item-dialog.tsx`) | Configuration, Quantity, Optional, Discount, and when `sellingEntity = Agent`: **Agency Sales Price** (> 0 required) & calculated **Agency Fee** | `d365fo.vw_crmfopricelist_commercialtext` (`itemnumber`, `configuration`, 4 regional prices, `itemcommgroup`, `salesnotes`), `d365fo.vw_quote_salesgroup_commission_details` (`discount`), `d365fo.part_images` | Browser `localStorage` draft (`to-quote:items:v1`) → `d365fo.proposals.items_json` |
+| **Software Package Agent Dialog** (`quote-software-package-agent-dialog.tsx`) | Triggered for **Software Packages** & **Recommended Software** when `sellingEntity = Agent`. Prompts **Agency Sales Price** (> 0 required) & calculated **Agency Fee** for **non-library lines only**; Horizon Library lines (`SC3 = Horiz-LIB`) are excluded and added automatically with package discount | `d365fo.software_packages`, `d365fo.software_package_lines`, `d365fo.vw_crmfopricelist_commercialtext` (`itemcommgroup`, regional prices), `d365fo.vw_quote_salesgroup_commission_details` (`discount`) | Browser `localStorage` draft → `d365fo.proposals.items_json` (`agencySalesPrice`, `agencyFee`, `agencyCommissionDiscount`, `itemCommGroup`) |
+
+---
+
+### 3.6 Other Pages & Admin Forms — Table/View Mapping
+
+| Page / Form | Route | Key Fields | Tables / Views Read | Tables / Stores Written |
+|---|---|---|---|---|
+| **Home Dashboard** (`home.tsx`) | `/` | KPI cards (Open Opportunities, Open Proposals, Catalog Parts, Templates), **Recent Proposals** & **Recent Drafts** (displayed above **ETO Requests**), **New Proposal** | `d365fo.proposals`, `crm.vw_open_opportunities`, `d365fo.vw_crmfopricelist_commercialtext`, `d365fo.quote_templates`, `crm.eto_requests`, `crm.eto_users`, ETO App API | None |
+| **Proposals Grid** (`proposals.tsx`) | `/proposals` | Open / All / Archived tabs, search, per-column filters, sort, pagination, **Export to Excel** | `d365fo.proposals` | None |
+| **Opportunities Grid & Detail** (`opportunities.tsx`, `opportunity-detail.tsx`) | `/opportunities`, `/opportunities/:id` | All 29 CRM opportunity columns, filters, **Export to Excel**, Linked Proposals, **Create Proposal** | `crm.vw_open_opportunities`, `d365fo.proposals` | Browser `localStorage` draft on Create Proposal |
+| **Sales Group Grid** (`sales-groups.tsx`) | `/sales-groups` | `salesgroup`, `salesgroupname`, `commissiongroup`, `commissiongroupname`, `discount` | `d365fo.vw_quote_salesgroup_commission_details` | None |
+| **Order Agency Sheet** (`order-agency-sheet.tsx`) | Modal from Proposal Detail & Review | Item #, Qty, Actual Price, Gross Amount, Agency Sales Price, Agency Net, Discount (Comm %), Diff, Agency Commission, Total Agency Commission; Print PDF / Export CSV | `d365fo.proposals.items_json`, `d365fo.vw_crmfopricelist_commercialtext`, `d365fo.vw_quote_salesgroup_commission_details` | None |
+| **Product Database & Part Record** (`database.tsx`, `part-detail-page.tsx`) | `/database`, `/parts/:itemNumber` | Item #, Description, SC1/2/3, Comm Group, Category, Test Standard, 4 regional prices (role-filtered), Sales Notes, Commercial Text, Product Images, Configurator Locations | `d365fo.vw_crmfopricelist_commercialtext`, `d365fo.part_images`, `d365fo.part_placements`, Azure Blob Storage, SharePoint Graph API | `d365fo.part_images`, `d365fo.part_placements`, Azure Blob Storage |
+| **Quote Configurator Settings Bar** (`quote-settings-bar.tsx`) | Top of `/quote/*` | **Price List** (plain read-only text when from Opportunity; dropdown only for new standalone template), **Discount** (All Lines / By Line / None), **Optional** (All Lines / By Line / None) | Browser `localStorage` draft | Browser `localStorage` draft |
+| **Template Proposals** (`templates.tsx`) | `/templates` | Template Name, Scope (`system`/`user`), Price Lists (`us`/`sa`/`eu-asia`/`cn`), ordered lines (`item_number`, `configuration_code`, `quantity`, `system_number`), Shares (`user_id`) | `d365fo.quote_templates`, `quote_template_lines`, `quote_template_shares`, `app.app_users`, `d365fo.vw_crmfopricelist_commercialtext` | `d365fo.quote_templates`, `quote_template_lines`, `quote_template_shares` |
+| **Software Packages** (`software-packages.tsx`) | `/software-packages` | Package Name, System Type (`sc1`), ordered lines (`item_number`, `configuration_code`, `quantity`, `discount_percent`) | `d365fo.software_packages`, `software_package_lines`, `d365fo.vw_crmfopricelist_commercialtext` | `d365fo.software_packages`, `software_package_lines` |
+| **ETO Requests & Creation Dialog** (`eto-requests.tsx`, `eto-request-dialog.tsx`) | `/eto-requests`, Review Proposal | ETO #, Customer Name, Quote #, Stage, Request Type, Machine Type, Distributor (`REP → Yes`), Custom Details | ETO App API, `crm.eto_requests`, `crm.eto_users`, `crm.vw_open_opportunities` | ETO App API |
 
 ---
 
@@ -210,10 +457,10 @@ User-uploaded product images (`id`, `item_number` [no FK], `object_path` in Azur
 
 ### 4.1 Selling Entity Commission Pricing & Order Agency Sheet Flow
 
-1. **Commission Rate Lookup**: Both `GET /api/sales-groups/commission-discount` (single item in `QuoteAddItemDialog`) and `POST /api/sales-groups/agency-sheet-rates` (batch items for `OrderAgencySheetViewer` and `FinalizeAcceptDialog`) resolve each item's `item_comm_group` from the live catalog (`getCatalog()`) and match `(salesGroup, itemCommGroup)` against `d365fo.vw_quote_salesgroup_commission_details`.
+1. **Commission Rate Lookup**: Both `GET /api/sales-groups/commission-discount` (single item in `QuoteAddItemDialog`) and `POST /api/sales-groups/agency-sheet-rates` (batch items for `QuoteSoftwarePackageAgentDialog`, `OrderAgencySheetViewer`, and `FinalizeAcceptDialog`) resolve each item's `itemcommgroup` from the live catalog (`getCatalog()`) and match `(salesGroup, itemCommGroup)` against `d365fo.vw_quote_salesgroup_commission_details`.
 2. **Distributor (`Selling Entity = Distributor`)**: Automatically fills the line's discount percentage with the matched `discountPercent`.
 3. **Agent (`Selling Entity = Agent`)**:
-   - Line entry captures **Agency Sales Price** (warning popup if 0 or blank) and computes **Agency Fee** = `((Actual Price × (Discount % / 100)) + (Agency Sales Price − Actual Price)) × Qty`.
+   - **Single Item & Software Packages / Recommended Software**: Line entry captures **Agency Sales Price** (warning popup if 0 or blank) and computes **Agency Fee** = `((Actual Price × (Discount % / 100)) + (Agency Sales Price − Actual Price)) × Qty`. For Software Packages and Recommended Software, `QuoteSoftwarePackageAgentDialog` prompts only for non-library lines (`!horizonLibrary`); Horizon Library lines are excluded from the popup and added automatically with their package discount.
    - **Order Agency Sheet (`buildOrderAgencySheet` in `lib/order-agency-sheet.ts`)**:
      - `Gross Amount = Qty × Actual Price`
      - `Agency Net = Agency Sales Price × Qty` (defaults to `Actual Price` if no explicit Agency Sales Price was entered)
@@ -222,7 +469,15 @@ User-uploaded product images (`id`, `item_number` [no FK], `object_path` in Azur
      - `Agency Commission = Discount Amount + Diff`
      - `Total Agency Commission = Σ Agency Commission` (per currency, excluding Optional items).
 
-### 4.2 Proposal Lifecycle, Finalization & Email Attachment Rules
+### 4.2 Customer Account & AX-Mapped Address Lock Rules (`quote-customer-lock.ts`)
+
+Applied identically on both **Order Details** (`/quote/order-details`) and **Proposal Detail** (`/proposals/:id`):
+- When `details.customerProspect` is `Customer`:
+  - **Customer fields** (`Customer Name`, `Customer / Prospect`, `Account Number`) are non-editable (`readOnly` / `disabled`).
+  - **Contact dropdown** remains enabled so users can switch contacts on the account, while `Contact Name`, `Contact Email`, and `Contact Phone / Mobile` are `readOnly`.
+  - **Billing & Shipping Address dropdowns** remain enabled so users can pick any account address; whenever the selected or matched address has `cf_mappedtoax = true` (`Mapped to AX = Yes`), all Street 1–3, City, State/Province, Postal Code, and Country fields are `readOnly`. Selecting an address with `Mapped to AX = No` or working on a `Prospect` account leaves address fields editable.
+
+### 4.3 Proposal Lifecycle, Ship Dates, Finalization & Email Rules
 
 ```
                       ┌─────────────────────────────────────────────────────────┐
@@ -232,15 +487,16 @@ User-uploaded product images (`id`, `item_number` [no FK], `object_path` in Azur
 ┌────────┐  Send Email (POST /:id/send-email)                                   │
 │        │  OR Activate (POST /:id/mark-sent)        ┌────────┐                 │
 │  DRAFT ├──────────────────────────────────────────▶│ ACTIVE ├─────────────────┘
-│        │  • Promotes DRAFT- to P-XXXXXX            │ (sent) │
+│        │  • Promotes DRAFT- to P-XXXXXXXXXX        │ (sent) │
 └────┬───┘  • Stores sentFrom / sentTo / sentDate    └────┬───┘
      │                                                    │ Finalize & Accept (2 steps)
-     │ Archive (PATCH status='archived')                  │ • Always attaches Accepted Proposal PDF (+ POs)
-     ├────────────────────────────────────────────────────┤ • If Agent: ALSO generates & attaches
-     ▼                                                    │   Order Agency Sheet PDF to Azure Blob Storage
-┌──────────┐                                              ▼
-│ ARCHIVED │                                        ┌──────────┐  Return to Active (PATCH status='sent')
-└──────────┘                                        │ ACCEPTED ├───────────────────▶ ACTIVE
+     │ Archive (PATCH status='archived')                  │ • Requires Requested & Confirmed Ship Dates
+     ├────────────────────────────────────────────────────┤ • Copies dates + PO files to proposal
+     ▼                                                    │ • Always attaches Accepted Proposal PDF
+┌──────────┐                                              │ • If Agent: ALSO attaches Order Agency Sheet PDF
+│ ARCHIVED │                                              ▼
+└──────────┘                                        ┌──────────┐  Return to Active (PATCH status='sent')
+                                                    │ ACCEPTED ├───────────────────▶ ACTIVE
                                                     └────┬─────┘
                                                          │ Create Order (PATCH status='ordered')
                                                          │ • Requires Delivery-only Ship To Address
@@ -250,19 +506,23 @@ User-uploaded product images (`id`, `item_number` [no FK], `object_path` in Azur
                                                     └─────────┘
 ```
 
+**Proposal Document Bank Details & Letter of Credit Pages (`quote-document.tsx`, `quote-document-pdf.ts`):**
+- Bank Details (`.qd-bank-page`) and Letter of Credit Procedures (`.qd-lc-page`) each start on a dedicated page in both browser print and `jsPDF` export.
+- When `paymentTerms` is Letter of Credit (`LC`), `letterOfCreditFromPaymentAndUsUkIn` resolves the default LC procedure from `companyCode` (`usukin`) and adjusts currency wording to match the proposal's active currency.
+
 **Send Email Rules (`POST /api/proposals/:id/send-email` + `SendProposalEmailDialog`):**
 - Available on **Draft**, **Active (`sent`)**, and **Accepted** proposals (Draft transitions to Active; Active/Accepted retain status).
-- **Sender (`from`)**: Authoritatively resolved from `signedInUser(res).email` on the server and shown read-only in the UI.
-- **Recipient (`to`)**: Auto-populated in priority order: (1) `details.contactEmail`, (2) matched CRM contact email, (3) `crm.account.emailaddress1`, (4) blank (editable by user).
+- **Sender (`from`)**: Resolved server-side from `signedInUser(res).email` and shown read-only in the UI.
+- **Recipient (`to`)**: Auto-populated in priority order: (1) `details.contactEmail`, (2) matched CRM contact email, (3) `crm.account.emailaddress1`, (4) blank (editable).
 - **Attachments (`resolveProposalEmailAttachments`)**:
   - `Agent` + `draft` or `sent`: **Proposal Report PDF** only.
   - `Agent` + `accepted` (activated & finalized): **Proposal Report PDF** + **Order Agency Sheet PDF** (both checked by default).
-  - Non-`Agent` (any status): **Proposal Report PDF** only (Order Agency Sheet is never attached).
+  - Non-`Agent` (any status): **Proposal Report PDF** only.
 
-### 4.3 Azure Blob Storage & Product Picture Renditions
+### 4.4 Azure Blob Storage & Product Picture Renditions
 
 - **Proposal Attachments (`attachment-storage.ts`)**: Streams uploads/downloads directly to/from Azure Blob Storage (`AZURE_STORAGE_BLOB_ENDPOINT`, `AZURE_STORAGE_CONTAINER_NAME`, `AZURE_STORAGE_TENANT_ID`/`CLIENT_ID`/`CLIENT_SECRET`) with `azure-blob:` prefix in `d365fo.proposal_attachments.storage_path`.
-- **Product Pictures (`sharepoint-images.ts`, `picture-renditions.ts`, `picture-store.ts`)**: SharePoint folder index is refreshed in the background (every 10 min); `sharp` builds `thumb` (480×360) and `view` (1600×1200) JPEG renditions stored in Azure Blob Storage and served from memory/blob cache so SharePoint Graph API is never on the user viewing path.
+- **Product Pictures (`sharepoint-images.ts`, `picture-renditions.ts`, `picture-store.ts`)**: SharePoint folder index refreshes in the background (every 10 min); `sharp` builds `thumb` (480×360) and `view` (1600×1200) JPEG renditions stored in Azure Blob Storage and served from memory/blob cache so SharePoint Graph API is never on the user viewing path.
 
 ---
 
@@ -271,27 +531,15 @@ User-uploaded product images (`id`, `item_number` [no FK], `object_path` in Azur
 | Router | Method & Endpoint | Description |
 |---|---|---|
 | **Health** | `GET /api/healthz` | Service liveness check (public) |
-| **Auth** | `GET /api/login` | Start Microsoft Entra ID OIDC PKCE login |
-| | `GET /api/auth/callback` | Redeem OIDC code, verify Admin Console access, load worker roles, create session |
-| | `GET /api/me` | Return current `SessionUser` (or `401` / `AUTH_MODE=off` status) |
-| | `POST /api/logout` | Destroy PostgreSQL session and clear `qc.sid` cookie |
-| **Catalog / Parts** | `GET /api/parts` | Paginated, filtered, sorted Product Database list (worker-role price filtering applied) |
-| | `GET /api/parts/export` | Export filtered Product Database to `.xlsx` |
-| | `GET /api/parts/:itemNumber` | Single part details, configurations & 4-region prices, commercial text |
-| | `POST /api/parts/commercial-text` | Batch fetch commercial text for Proposal PDF (Read-Only permitted) |
-| | `POST /api/parts/refresh` | Force-refresh in-memory Azure catalog cache (Admin) |
-| | `GET /api/catalog/summary`, `GET /api/catalog/filters`, `GET /api/quote/classifications` | Summary KPIs, filter dropdowns, System Types (SC1) |
-| **Sales Groups** | `GET /api/sales-groups` | Paginated, searchable, filterable grid from `d365fo.vw_quote_salesgroup_commission_details` |
-| | `GET /api/sales-groups/commission-discount` | Single-item commission discount % lookup by `salesGroup` + `itemCommGroup` / `itemNumber` |
-| | `POST /api/sales-groups/agency-sheet-rates` | Batch commission group & discount % resolution for Order Agency Sheet (Read-Only permitted) |
-| **ETO Requests** | `GET /api/eto-requests`, `GET /api/eto-requests/summary`, `GET /api/eto-requests/:id`, `POST /api/eto-requests` | Proxy to Tinius Olsen ETO App for Home KPI cards, `/eto-requests` grid, and Proposal Detail ETO section |
-| **Part Images** | `GET /api/part-images`, `POST /api/part-images/primary`, `POST /api/part-images/upload-url`, `POST /api/part-images`, `PUT /api/part-images/reorder`, `GET /api/part-images/:id/file`, `GET /api/part-images/sp/:driveItemId/file`, `GET /api/part-images/status`, `DELETE /api/part-images/:id` | Product images & SharePoint fixed-size renditions served from Azure Blob Storage |
+| **Auth** | `GET /api/login`, `GET /api/auth/callback`, `GET /api/me`, `POST /api/logout` | Microsoft Entra ID OIDC PKCE login, Admin Console access & `vw_sales_users` role check, session hydration & sign-out |
+| **Catalog / Parts** | `GET /api/parts`, `/export`, `/:itemNumber`, `POST /api/parts/commercial-text`, `POST /api/parts/refresh`, `GET /api/catalog/summary`, `/filters`, `/quote/classifications` | Live 2027 catalog from `d365fo.vw_crmfopricelist_commercialtext` with worker-role price filtering and Excel export |
+| **Sales Groups** | `GET /api/sales-groups`, `GET /api/sales-groups/filters`, `GET /api/sales-groups/by-sales-group`, `GET /api/sales-groups/commission-discount`, `POST /api/sales-groups/agency-sheet-rates` | Commission rate grid, single-item & batch rate lookups from `d365fo.vw_quote_salesgroup_commission_details` |
+| **ETO Requests** | `GET /api/eto/requests/mine`, `GET /api/eto/requests`, `GET /api/eto/read/*`, `POST /api/eto/requests` | User's ETO requests (`crm.eto_requests`/`crm.eto_users`), proposal-linked ETOs, and ETO App proxy |
+| **Part Images** | `GET /api/part-images`, `POST /api/part-images/primary`, `/upload-url`, `/`, `PUT /reorder`, `GET /:id/file`, `GET /sp/:driveItemId/file`, `GET /status`, `DELETE /:id` | Product images & SharePoint fixed-size renditions served from Azure Blob Storage |
 | **Part Placements** | `GET/POST /api/parts/:itemNumber/placements`, `PUT/DELETE /api/parts/:itemNumber/placements/:placementId` | Quote Configurator Location records (Admin writes) |
-| **Opportunities** | `GET /api/opportunities`, `/export`, `/filters`, `/summary`, `/columns`, `/contacts` (includes `accountEmail`), `/addresses`, `/sales-groups`, `/prospect-terms`, `/:id` | Read-only Dynamics CRM opportunities, contacts, account email, addresses, and AX commercial terms |
-| **Proposals** | `GET /api/proposals`, `/export`, `/:id`, `POST /api/proposals`, `PATCH /api/proposals/:id`, `DELETE /api/proposals/:id` | Full Proposal CRUD, lifecycle transitions, Excel export |
-| | `POST /api/proposals/:id/revisions` | Create next revision snapshot from Active proposal and reset to Draft |
-| | `POST /api/proposals/:id/send-email` | Send test-mode proposal email (signed-in `from`, selling-entity attachment rules, promotes Draft→Active) |
-| | `POST /api/proposals/:id/mark-sent` | Activate Draft proposal with Sent To & Sent Date |
+| **Opportunities** | `GET /api/opportunities`, `/export`, `/filters`, `/summary`, `/columns`, `/contacts` (includes `accountEmail`), `/addresses`, `/sales-groups`, `/prospect-terms`, `/:id` | Read-only Dynamics CRM opportunities, contacts, account email, addresses (`cf_mappedtoax`, `cf_axrecid`), and AX commercial terms |
+| **Proposals** | `GET /api/proposals`, `/export`, `/:id`, `POST /api/proposals`, `PATCH /api/proposals/:id`, `DELETE /api/proposals/:id` | Full Proposal CRUD, lifecycle transitions, Requested/Confirmed Ship Dates, Excel export |
+| | `POST /api/proposals/:id/revisions`, `POST /:id/send-email`, `POST /:id/mark-sent` | Revision snapshots, email delivery, and Draft→Active (`DRAFT-`→`P-XXXXXXXXXX`) promotion |
 | | `POST/DELETE /api/proposals/:id/notes(/:noteId)` | Add or delete Sales Order Notes in `crm.quote_salesordernotes` |
 | | `POST /api/proposals/:id/attachments/upload`, `GET /:id/attachments/:attachmentId/download`, `DELETE /:id/attachments/:attachmentId` | Streaming Azure Blob Storage attachment upload, download, and deletion |
 | **Templates & Users** | `GET /api/users`, `GET/POST /api/templates`, `GET/PATCH/DELETE /api/templates/:templateId`, `PUT /api/templates/:templateId/shares` | User directory, System & User templates, sharing |

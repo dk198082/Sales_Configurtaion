@@ -5,28 +5,28 @@ generated = []
 id = "Ddd1tMtqnQsKHWoq0ARto"
 uri = "file://docs/technical-documentation.html"
 type = "html"
-title = "Sales Configurator — Technical Documentation (Updated Dec 21, 2026)"
-description = "Complete technical reference covering Entra ID + Admin Console RBAC, Azure Blob Storage, ETO App integration, Sales Group commissions, Order Agency Sheet, updated schemas, flows, and REST API endpoints."
+title = "Sales Configurator Technical Documentation (HTML)"
+description = "Updated technical documentation covering recent app updates, full table/view field catalogs, and detailed form-to-table/view column mappings."
 logical_id = "f620e3f5-a1ae-461a-ab28-17d70971b0ba"
-content_hash = "sha256:5d8af46eb65f9b212654bea969bcc754fdfb14aa9f9ee4a27448a6011d5b483b"
-size = 51150
-mtime_ms = 1797846324043
-storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/f620e3f5-a1ae-461a-ab28-17d70971b0ba/49acb691-0bcd-4405-ab80-b3ddd6f359b9"
-storage_version_token = "1797846335536837"
+content_hash = "sha256:0669dc59902ebf90129ebf9d3fa976c4f346155c2c3112f5ce1c1ee38ad5f7ee"
+size = 86364
+mtime_ms = 1797917566594
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/f620e3f5-a1ae-461a-ab28-17d70971b0ba/e1dc1da5-ec8c-4860-b2d3-3ad534b28404"
+storage_version_token = "1797917567306412"
 content_type = "text/html"
 
 [[outputs]]
 id = "VcE1agGlGoYJixysGiYKu"
 uri = "file://docs/functional-guide-with-screens.html"
 type = "html"
-title = "Sales Configurator — Functional Guide (Updated Dec 21, 2026)"
-description = "Complete functional guide with embedded screenshots covering Entra ID sign-in, Home ETO KPIs, ETO Requests, Sales Group, Agent/Distributor pricing, Order Agency Sheet, and Send Email / Finalize attachment rules."
+title = "Sales Configurator Functional Guide (With Screens)"
+description = "Updated functional guide covering all modules, screens, and recent workflows (Home layout, 10-digit P- numbers, Agent Software Package popup, Customer/AX address locks, and required Ship Dates)."
 logical_id = "1f678ed2-56bf-4e36-8c27-0083c25ffbf0"
-content_hash = "sha256:5a1b1e6840dc71011e3f6e8b76298a08e1288af24efc8f85f496c28dc67a4d67"
-size = 924654
-mtime_ms = 1797846324275
-storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/1f678ed2-56bf-4e36-8c27-0083c25ffbf0/6b137578-68fe-4306-84b9-e96832a08d5a"
-storage_version_token = "1797846334973751"
+content_hash = "sha256:5f1c84f472413770177e29c6a3ba2491be611de95b6a0332418508aacf67b4f4"
+size = 928529
+mtime_ms = 1797917646410
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:7b1c6e60-4a6a-4e9f-b38f-890474988a75/1f678ed2-56bf-4e36-8c27-0083c25ffbf0/2f56cfc6-6a1f-4dbe-a4e3-8f10a8e50759"
+storage_version_token = "1797917647286316"
 content_type = "text/html"
 
 [[outputs]]

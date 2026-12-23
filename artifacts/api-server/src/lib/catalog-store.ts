@@ -20,6 +20,8 @@ export type CatalogSnapshot = {
   prices: PartPrice[];
   partsByItem: Map<string, Part>;
   pricesByItem: Map<string, PartPrice[]>;
+  /** F&O price model per item (view column pricemodel), used when an order is created in F&O. */
+  priceModelsByItem: Map<string, string | null>;
 };
 
 let snapshotCache: CatalogSnapshot | null = null;
@@ -57,13 +59,32 @@ type AzureCatalogRow = {
   teststandard: string | null;
   salesnotes: string | null;
   commercialtext: string | null;
+  pricemodel?: string | null;
 };
+
+let priceModelColumn: Promise<string | null> | null = null;
+/** The view's price model column, if it has one (looked up once, so an older view keeps working). */
+function findPriceModelColumn(pool: NonNullable<ReturnType<typeof getAzureCrmPool>>): Promise<string | null> {
+  if (!priceModelColumn) {
+    priceModelColumn = pool
+      .query<{ column_name: string }>(
+        "select column_name from information_schema.columns where table_schema = 'd365fo' and table_name = 'vw_crmfopricelist_commercialtext'",
+      )
+      .then(({ rows }) => rows.map((r) => r.column_name).find((c) => /^(to)?_?price_?model(_?id)?$/i.test(c)) ?? null)
+      .catch(() => {
+        priceModelColumn = null;
+        return null;
+      });
+  }
+  return priceModelColumn;
+}
 
 async function fetchCatalogFromAzure(): Promise<CatalogSnapshot> {
   const pool = getAzureCrmPool();
   if (!pool) {
     throw new Error("Azure PostgreSQL CRM/D365FO pool is not configured.");
   }
+  const priceModel = await findPriceModelColumn(pool);
   const { rows } = await pool.query<AzureCatalogRow>(
     `SELECT
        itemnumber,
@@ -83,7 +104,8 @@ async function fetchCatalogFromAzure(): Promise<CatalogSnapshot> {
        itemcategory,
        teststandard,
        salesnotes,
-       commercialtext
+       commercialtext${priceModel ? `,
+       "${priceModel.replace(/"/g, '""')}" AS pricemodel` : ""}
      FROM d365fo.vw_crmfopricelist_commercialtext
      WHERE priceyear = $1
      ORDER BY trim(itemnumber), nullif(trim(coalesce(configuration, '')), '') NULLS FIRST`,
@@ -94,6 +116,7 @@ async function fetchCatalogFromAzure(): Promise<CatalogSnapshot> {
   const prices: PartPrice[] = [];
   const partsByItem = new Map<string, Part>();
   const pricesByItem = new Map<string, PartPrice[]>();
+  const priceModelsByItem = new Map<string, string | null>();
 
   let partSortOrder = 0;
   let priceId = 1;
@@ -125,6 +148,7 @@ async function fetchCatalogFromAzure(): Promise<CatalogSnapshot> {
       };
       parts.push(part);
       partsByItem.set(itemNumber, part);
+      priceModelsByItem.set(itemNumber, cleanText(row.pricemodel));
     }
 
     const priceEuropeAsia = cleanPrice(row.price_eu_asia);
@@ -159,6 +183,7 @@ async function fetchCatalogFromAzure(): Promise<CatalogSnapshot> {
     prices,
     partsByItem,
     pricesByItem,
+    priceModelsByItem,
   };
 }
 

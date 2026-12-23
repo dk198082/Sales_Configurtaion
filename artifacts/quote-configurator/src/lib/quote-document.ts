@@ -64,7 +64,55 @@ export type QuoteDocumentDetails = {
   billingMappedToAx?: boolean | null;
   shippingLocationId?: string;
   shippingMappedToAx?: boolean | null;
+  requestedShipDate?: string;
+  confirmedShipDate?: string;
+  salesPool?: SalesPoolValue;
 };
+
+export type SalesPoolValue = "System" | "Parts" | "";
+
+/** Formats City, State, and Postal/Zip Code into a single Named Place string. */
+export function formatNamedPlaceFromAddress(address: {
+  city?: string | null;
+  state?: string | null;
+  postalCode?: string | null;
+}): string {
+  return [address.city, address.state, address.postalCode]
+    .map((v) => (typeof v === "string" ? v.trim() : ""))
+    .filter((v) => v.length > 0)
+    .join(", ");
+}
+
+/**
+ * Derives the Proposal's Sales Pool value:
+ * - "System" when the proposal contains systems (systemCount > 0, system-grouped lines, machine lines, or New System type)
+ * - "System" when the proposal is Software Only
+ * - "Parts" when the proposal is for Parts or Tooling/Accessories (or other non-system, non-software-only items)
+ */
+export function deriveSalesPool(input: {
+  quoteType?: string | null;
+  systemCount?: number | null;
+  items?: ReadonlyArray<{ systemNumber?: number | null; source?: { kind?: string } | null }> | null;
+}): SalesPoolValue {
+  const qt = (input.quoteType ?? "").trim().toLowerCase();
+  const items = Array.isArray(input.items) ? input.items : [];
+  const hasSystems =
+    (typeof input.systemCount === "number" && input.systemCount > 0) ||
+    qt.includes("system") ||
+    items.some((item) => item.systemNumber != null || item.source?.kind === "machine");
+  if (hasSystems) return "System";
+
+  const isSoftwareOnly =
+    qt.includes("software") ||
+    (items.length > 0 && items.every((item) => item.source?.kind === "software"));
+  if (isSoftwareOnly) return "System";
+
+  if (qt.includes("tooling") || qt.includes("accessor") || qt.includes("part") || items.length > 0) {
+    return "Parts";
+  }
+
+  return "";
+}
 
 export const QUOTE_DOCUMENT_STORAGE_KEY = "to-quote:document:v1";
 
@@ -560,7 +608,7 @@ export function formatCustomerAddress(details: Pick<QuoteDocumentDetails,
 
 /** Random rather than sequential: draft numbers can be created in independent browsers. */
 export function generateQuoteNumber(_today = new Date(), id = crypto.randomUUID()): string {
-  return `P-${id.replaceAll("-", "").slice(0, 6).toUpperCase()}`;
+  return `P-${id.replaceAll("-", "").slice(0, 10).toUpperCase()}`;
 }
 
 export function generateDraftNumber(today = new Date(), id = crypto.randomUUID()): string {
@@ -585,6 +633,7 @@ export function defaultQuoteDocumentDetails(today = new Date(), paperSize: Paper
     addressCity: "", addressState: "", addressPostalCode: "", addressCountry: "",
     shipMethod: "", namedPlace: "", endUser: "",
     preparedBy: "", preparedByEmail: "", preparedByPhone: "", paymentTerms: "", warrantyPeriod: DEFAULT_WARRANTY_PERIOD, warrantyTerms: "", shippingDocuments: [SHIPPING_DOCUMENT_NONE], bankDocument: DEFAULT_BANK_DOCUMENT, letterOfCredit: DEFAULT_LETTER_OF_CREDIT, deliveryTerms: "", leadTime: "", notes: "",
+    requestedShipDate: "", confirmedShipDate: "",
     paperSize, showDiscounts: true, showNetOnly: false, printConfigline: true, includeOptional: true, includeImages: true, includeCommercialText: true,
   };
 }
@@ -636,6 +685,8 @@ export function readQuoteDocumentDetails(raw: string | null, fallback: QuoteDocu
     if (typeof value.billingMappedToAx === "boolean" || value.billingMappedToAx === null) next.billingMappedToAx = value.billingMappedToAx;
     if (typeof value.shippingLocationId === "string") next.shippingLocationId = value.shippingLocationId;
     if (typeof value.shippingMappedToAx === "boolean" || value.shippingMappedToAx === null) next.shippingMappedToAx = value.shippingMappedToAx;
+    if (typeof value.requestedShipDate === "string") next.requestedShipDate = value.requestedShipDate.trim();
+    if (typeof value.confirmedShipDate === "string") next.confirmedShipDate = value.confirmedShipDate.trim();
     if (typeof value.sentTo === "string" && value.sentTo.trim()) next.sentTo = value.sentTo.trim();
     if (typeof value.sentDate === "string" && value.sentDate.trim()) next.sentDate = value.sentDate.trim();
     return next;

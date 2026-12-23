@@ -21,7 +21,7 @@ import {
 import { PRICE_LIST_REGION } from "@/lib/quote-items";
 import { resumeDraftProposal } from "@/lib/proposal-draft-session";
 import {
-  buildQuoteDocument, DEFAULT_WARRANTY_PERIOD, DELIVERY_TERMS_OPTIONS, formatCustomerAddress, PAYMENT_TERMS_OPTIONS,
+  buildQuoteDocument, DEFAULT_WARRANTY_PERIOD, DELIVERY_TERMS_OPTIONS, deriveSalesPool, formatCustomerAddress, formatNamedPlaceFromAddress, PAYMENT_TERMS_OPTIONS,
   BANK_DOCUMENT_DETAILS, BANK_DOCUMENT_OPTIONS, DEFAULT_BANK_DOCUMENT, DEFAULT_LETTER_OF_CREDIT,
   LETTER_OF_CREDIT_DETAILS, LETTER_OF_CREDIT_OPTIONS, letterOfCreditFromPaymentAndUsUkIn, SHIP_METHOD_OPTIONS,
   SHIPPING_DOCUMENT_OPTIONS, WARRANTY_PERIOD_OPTIONS, WARRANTY_TERMS_OPTIONS, normalizeShippingDocuments,
@@ -30,6 +30,7 @@ import {
 import { CreateOrderDialog } from "@/components/create-order-dialog";
 import { FinalizeAcceptDialog } from "@/components/finalize-accept-dialog";
 import { SendProposalEmailDialog } from "@/components/send-proposal-email-dialog";
+import { getCustomerLockState } from "@/lib/quote-customer-lock";
 import { MarkProposalSentDialog } from "@/components/mark-proposal-sent-dialog";
 import { QuoteDocument } from "@/components/quote-document";
 import { QuoteDocumentViewer } from "@/components/quote-document-generator";
@@ -272,6 +273,23 @@ export default function ProposalDetailPage() {
   });
 
   const isProspect = (details?.customerProspect ?? "").trim().toLowerCase() === "prospect";
+  const lockState = useMemo(
+    () =>
+      details
+        ? getCustomerLockState({
+            details,
+            shipping,
+            accountAddresses: accountAddressesQuery.data?.addresses,
+          })
+        : null,
+    [details, shipping, accountAddressesQuery.data?.addresses],
+  );
+  const lockCustomerFields = Boolean(lockState?.lockCustomerFields);
+  const lockContactFields = Boolean(lockState?.lockContactFields);
+  const lockBillingAddressFields = Boolean(lockState?.lockBillingAddressFields);
+  const lockShippingAddressFields = Boolean(lockState?.lockShippingAddressFields);
+  const resolvedBillingMappedToAx = lockState?.billingMappedToAx ?? details?.billingMappedToAx ?? null;
+  const resolvedShippingMappedToAx = lockState?.shippingMappedToAx ?? details?.shippingMappedToAx ?? null;
   const effectiveCompanyCode =
     companyCodeFromUsUkIn(details?.companyCode) ||
     (query.data?.priceListId === "cn" ? "TOCN" : query.data?.priceListId === "us" ? "TOUS" : "");
@@ -433,10 +451,16 @@ export default function ProposalDetailPage() {
       postalCode: addr.postalCode ?? "",
       country: addr.country ?? "",
     });
+    const nextNamedPlace = formatNamedPlaceFromAddress({
+      city: addr.city,
+      state: addr.state,
+      postalCode: addr.postalCode,
+    });
     setDetails((prev) =>
       prev
         ? {
             ...prev,
+            namedPlace: nextNamedPlace,
             shippingLocationId: addr.locationId ?? "",
             shippingMappedToAx: addr.mappedToAx ?? null,
           }
@@ -669,7 +693,12 @@ export default function ProposalDetailPage() {
   }
 
   function updateShippingField(key: keyof ShippingAddress, value: string) {
-    setShipping((prev) => ({ ...prev, [key]: value }));
+    const nextShipping = { ...shipping, [key]: value };
+    setShipping(nextShipping);
+    if (key === "city" || key === "state" || key === "postalCode") {
+      const nextNamedPlace = formatNamedPlaceFromAddress(nextShipping);
+      setDetails((prev) => (prev ? { ...prev, namedPlace: nextNamedPlace } : prev));
+    }
     setDirty(true);
     setSaveMessage(null);
     setMissingShipping((prev) => prev.filter((k) => k !== key));
@@ -677,7 +706,7 @@ export default function ProposalDetailPage() {
 
   function copyCustomerAddressToShipping() {
     if (!details) return;
-    setShipping({
+    const nextShipping = {
       street1: details.addressStreet1 || "",
       street2: details.addressStreet2 || "",
       street3: details.addressStreet3 || "",
@@ -685,11 +714,14 @@ export default function ProposalDetailPage() {
       state: details.addressState || "",
       postalCode: details.addressPostalCode || "",
       country: details.addressCountry || "",
-    });
+    };
+    setShipping(nextShipping);
+    const nextNamedPlace = formatNamedPlaceFromAddress(nextShipping);
     setDetails((prev) =>
       prev
         ? {
             ...prev,
+            namedPlace: nextNamedPlace,
             shippingLocationId: prev.billingLocationId ?? "",
             shippingMappedToAx: prev.billingMappedToAx ?? null,
           }
@@ -845,6 +877,15 @@ export default function ProposalDetailPage() {
               <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${STATUS_DOT[status]}`} />
               {STATUS_LABELS[status]}
             </span>
+            {(() => {
+              const fo = (details as { foSalesOrder?: { salesOrderNumber?: string; environment?: string; dataAreaId?: string } }).foSalesOrder;
+              return fo?.salesOrderNumber ? (
+                <span data-testid="proposal-fo-sales-order" className="inline-flex items-center gap-1 rounded-sm border border-border bg-muted px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground">
+                  <PackageCheck aria-hidden="true" className="h-3 w-3 text-sidebar-primary" />
+                  F&amp;O {fo.environment ?? ""} {fo.salesOrderNumber}{fo.dataAreaId ? ` · ${fo.dataAreaId}` : ""}
+                </span>
+              ) : null;
+            })()}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {details.customerCompany} · {proposal.priceListLabel} · Updated {formatDateTime(proposal.updatedAt)}
@@ -1089,15 +1130,23 @@ export default function ProposalDetailPage() {
               {/* Row 1: Customer Name | Customer / Prospect */}
               <div>
                 <label htmlFor="prop-customerCompany" className="mb-1 block text-xs font-medium">Customer Name <span className="text-destructive">*</span></label>
-                <input id="prop-customerCompany" value={details.customerCompany} onChange={(e) => updateDetail("customerCompany", e.target.value)} className={inputClass} />
+                <input
+                  id="prop-customerCompany"
+                  readOnly={lockCustomerFields}
+                  value={details.customerCompany}
+                  onChange={(e) => { if (!lockCustomerFields) updateDetail("customerCompany", e.target.value); }}
+                  className={`${inputClass} ${lockCustomerFields ? "bg-muted/30 text-muted-foreground" : ""}`}
+                />
               </div>
               <div>
                 <label htmlFor="prop-customerProspect" className="mb-1 block text-xs font-medium">Customer / Prospect</label>
                 <select
                   id="prop-customerProspect"
                   data-testid="select-customer-prospect"
+                  disabled={lockCustomerFields}
                   value={details.customerProspect ?? ""}
                   onChange={(e) => {
+                    if (lockCustomerFields) return;
                     const nextVal = e.target.value;
                     setDetails((prev) =>
                       prev
@@ -1111,7 +1160,7 @@ export default function ProposalDetailPage() {
                     setDirty(true);
                     setSaveMessage(null);
                   }}
-                  className={`${inputClass} cursor-pointer`}
+                  className={`${inputClass} cursor-pointer disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
                 >
                   <option value="">—</option>
                   <option value="Customer">Customer</option>
@@ -1130,9 +1179,10 @@ export default function ProposalDetailPage() {
                   data-testid="input-account-number"
                   value={(details.customerProspect ?? "").trim().toLowerCase() === "customer" ? (details.accountNumber ?? "") : ""}
                   disabled={(details.customerProspect ?? "").trim().toLowerCase() !== "customer"}
-                  onChange={(e) => updateDetail("accountNumber", e.target.value)}
+                  readOnly={lockCustomerFields}
+                  onChange={(e) => { if (!lockCustomerFields) updateDetail("accountNumber", e.target.value); }}
                   placeholder={(details.customerProspect ?? "").trim().toLowerCase() === "customer" ? "Account number from opportunity" : "—"}
-                  className={`${inputClass} font-mono disabled:bg-muted/30 disabled:text-muted-foreground`}
+                  className={`${inputClass} font-mono ${lockCustomerFields ? "bg-muted/30 text-muted-foreground" : ""} disabled:bg-muted/30 disabled:text-muted-foreground`}
                 />
               </div>
               <div>
@@ -1167,13 +1217,26 @@ export default function ProposalDetailPage() {
                     ))}
                   </select>
                 )}
-                <input id="prop-contactName" value={details.contactName} onChange={(e) => updateDetail("contactName", e.target.value)} className={inputClass} />
+                <input
+                  id="prop-contactName"
+                  readOnly={lockContactFields}
+                  value={details.contactName}
+                  onChange={(e) => { if (!lockContactFields) updateDetail("contactName", e.target.value); }}
+                  className={`${inputClass} ${lockContactFields ? "bg-muted/30 text-muted-foreground" : ""}`}
+                />
               </div>
 
               {/* Row 3: Contact Email | Contact Phone / Mobile */}
               <div>
                 <label htmlFor="prop-contactEmail" className="mb-1 block text-xs font-medium">Contact Email</label>
-                <input id="prop-contactEmail" type="email" value={details.contactEmail} onChange={(e) => updateDetail("contactEmail", e.target.value)} className={inputClass} />
+                <input
+                  id="prop-contactEmail"
+                  type="email"
+                  readOnly={lockContactFields}
+                  value={details.contactEmail}
+                  onChange={(e) => { if (!lockContactFields) updateDetail("contactEmail", e.target.value); }}
+                  className={`${inputClass} ${lockContactFields ? "bg-muted/30 text-muted-foreground" : ""}`}
+                />
               </div>
               <div>
                 <label htmlFor="prop-contactPhone" className="mb-1 block text-xs font-medium">Contact Phone / Mobile</label>
@@ -1181,10 +1244,11 @@ export default function ProposalDetailPage() {
                   id="prop-contactPhone"
                   type="tel"
                   data-testid="input-contact-phone"
+                  readOnly={lockContactFields}
                   placeholder="Mobile phone or account telephone"
                   value={details.contactPhone}
-                  onChange={(e) => updateDetail("contactPhone", e.target.value)}
-                  className={inputClass}
+                  onChange={(e) => { if (!lockContactFields) updateDetail("contactPhone", e.target.value); }}
+                  className={`${inputClass} ${lockContactFields ? "bg-muted/30 text-muted-foreground" : ""}`}
                 />
               </div>
 
@@ -1307,7 +1371,48 @@ export default function ProposalDetailPage() {
                 <input id="prop-endUser" value={details.endUser} onChange={(e) => updateDetail("endUser", e.target.value)} className={inputClass} />
               </div>
 
-              {/* Row 9: Machine Type | Payment Method */}
+              {/* Row 8b: Requested Ship Date | Confirmed Ship Date */}
+              <div>
+                <label htmlFor="prop-requestedShipDate" className="mb-1 block text-xs font-medium">Requested Ship Date</label>
+                <input
+                  id="prop-requestedShipDate"
+                  data-testid="input-proposal-requestedShipDate"
+                  type="date"
+                  value={details.requestedShipDate ?? ""}
+                  onChange={(e) => updateDetail("requestedShipDate", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="prop-confirmedShipDate" className="mb-1 block text-xs font-medium">Confirmed Ship Date</label>
+                <input
+                  id="prop-confirmedShipDate"
+                  data-testid="input-proposal-confirmedShipDate"
+                  type="date"
+                  value={details.confirmedShipDate ?? ""}
+                  onChange={(e) => updateDetail("confirmedShipDate", e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              {/* Row 9: Sales Pool | Machine Type | Payment Method */}
+              <div>
+                <label htmlFor="prop-salesPool" className="mb-1 block text-xs font-medium">Sales Pool</label>
+                <input
+                  id="prop-salesPool"
+                  data-testid="input-sales-pool"
+                  readOnly
+                  value={
+                    deriveSalesPool({
+                      quoteType: proposal.quoteType,
+                      systemCount: proposal.systemCount,
+                      items: proposal.items,
+                    }) || details.salesPool || ""
+                  }
+                  placeholder="—"
+                  className={`${inputClass} bg-muted/30`}
+                />
+              </div>
               {(() => {
                 const qt = (proposal.quoteType ?? "").toLowerCase();
                 const isSystemProposal =
@@ -1572,9 +1677,10 @@ export default function ProposalDetailPage() {
                     <label htmlFor={`cust-${field.key}`} className="mb-1 block text-xs font-medium">{field.label}</label>
                     <input
                       id={`cust-${field.key}`}
+                      readOnly={lockBillingAddressFields}
                       value={(details[field.key] as string) ?? ""}
-                      onChange={(e) => updateDetail(field.key, e.target.value)}
-                      className={inputClass}
+                      onChange={(e) => { if (!lockBillingAddressFields) updateDetail(field.key, e.target.value); }}
+                      className={`${inputClass} ${lockBillingAddressFields ? "bg-muted/30 text-muted-foreground" : ""}`}
                     />
                   </div>
                 ))}
@@ -1596,9 +1702,9 @@ export default function ProposalDetailPage() {
                     data-testid="status-billing-mapped-ax"
                     className="flex h-[34px] items-center rounded-sm border border-input bg-muted/30 px-2.5 text-xs font-medium"
                   >
-                    {details.billingMappedToAx === true ? (
+                    {resolvedBillingMappedToAx === true ? (
                       <span className="text-emerald-700">Yes</span>
-                    ) : details.billingMappedToAx === false ? (
+                    ) : resolvedBillingMappedToAx === false ? (
                       <span className="text-amber-700">No</span>
                     ) : (
                       <span className="text-muted-foreground">—</span>
@@ -1704,11 +1810,12 @@ export default function ProposalDetailPage() {
                       <input
                         id={`shipping-${field.key}`}
                         data-testid={`input-shipping-${field.key}`}
+                        readOnly={lockShippingAddressFields}
                         aria-invalid={isInvalid}
                         placeholder={field.placeholder}
                         value={shipping[field.key]}
-                        onChange={(e) => updateShippingField(field.key, e.target.value)}
-                        className={inputClass}
+                        onChange={(e) => { if (!lockShippingAddressFields) updateShippingField(field.key, e.target.value); }}
+                        className={`${inputClass} ${lockShippingAddressFields ? "bg-muted/30 text-muted-foreground" : ""}`}
                       />
                       {isInvalid && <p className="mt-1 text-[11px] text-destructive">{field.label} is required when Accepted.</p>}
                     </div>
@@ -1732,9 +1839,9 @@ export default function ProposalDetailPage() {
                     data-testid="status-shipping-mapped-ax"
                     className="flex h-[34px] items-center rounded-sm border border-input bg-muted/30 px-2.5 text-xs font-medium"
                   >
-                    {details.shippingMappedToAx === true ? (
+                    {resolvedShippingMappedToAx === true ? (
                       <span className="text-emerald-700">Yes</span>
-                    ) : details.shippingMappedToAx === false ? (
+                    ) : resolvedShippingMappedToAx === false ? (
                       <span className="text-amber-700">No</span>
                     ) : (
                       <span className="text-muted-foreground">—</span>

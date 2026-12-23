@@ -7,12 +7,20 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PriceCell } from "@/components/price";
 import { QuotePartQuantityStatus } from "@/components/quote-part-quantity-status";
 import { PRICE_LIST_REGION, type PriceListId, type QuoteItem, type QuoteSystemContext } from "@/lib/quote-items";
-import { buildSoftwarePackageItems, missingRecommendedSoftware, softwarePackageHeading } from "@/lib/quote-recommended-software";
+import {
+  agentPricedPackageLines,
+  buildSoftwarePackageItems,
+  missingRecommendedSoftware,
+  softwarePackageHeading,
+  type SoftwarePackageLineAgentPricing,
+} from "@/lib/quote-recommended-software";
 import { applyQuoteLinePolicy } from "@/lib/quote-line-policy";
 import { quoteDiscountLabel, quoteLinePricing } from "@/lib/quote-discounts";
 import { money } from "@/lib/format";
 import { isHorizonLibrary } from "@/lib/quote-libraries";
 import { quoteItemSystemNumber } from "@/lib/quote-systems";
+import { getActiveProposalSellingContext } from "@/lib/quote-selling-entity";
+import { QuoteSoftwarePackageAgentDialog } from "@/components/quote-software-package-agent-dialog";
 import type { useQuoteItems } from "@/hooks/use-quote-items";
 
 function SoftwarePackageRow({
@@ -32,6 +40,11 @@ function SoftwarePackageRow({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingAgentPackage, setPendingAgentPackage] = useState<{
+    pkg: SoftwarePackage;
+    linesToPrice: QuoteItem[];
+    libraryLinesCount: number;
+  } | null>(null);
 
   const region = PRICE_LIST_REGION[priceListId];
   let recommended: QuoteItem[] = [];
@@ -47,6 +60,16 @@ function SoftwarePackageRow({
   const historyReady = quote.libraryHistoryReady !== false;
   const heading = softwarePackageHeading(pkg);
 
+  function savePackage(latest: SoftwarePackage, agentPricingByLineKey?: Record<string, SoftwarePackageLineAgentPricing>) {
+    const saved = quote.addSoftwarePackage(latest, systemContext, null, agentPricingByLineKey);
+    if (!saved) {
+      throw new Error("Software package could not be saved. Your proposal has not changed. Check the error and retry.");
+    }
+    setPendingAgentPackage(null);
+    setPreviewOpen(false);
+    navigate("/quote/computer-system");
+  }
+
   async function addPackage() {
     setError(null);
     setBusy(true);
@@ -56,15 +79,39 @@ function SoftwarePackageRow({
         onRefresh();
         throw new Error("This package changed. Review its updated lines and try again.");
       }
-      const saved = quote.addSoftwarePackage(latest, systemContext, null);
-      if (!saved) {
-        throw new Error("Software package could not be saved. Your proposal has not changed. Check the error and retry.");
+      const { isAgent } = getActiveProposalSellingContext();
+      if (isAgent) {
+        const latestRecommended = buildSoftwarePackageItems(latest, systemContext, null, quote.items)
+          .map((item) => applyQuoteLinePolicy(item, quote.linePolicy, region));
+        const latestMissing = missingRecommendedSoftware(quote.items, latestRecommended);
+        const linesToPrice = agentPricedPackageLines(latestMissing);
+        if (linesToPrice.length > 0) {
+          setPreviewOpen(false);
+          setPendingAgentPackage({
+            pkg: latest,
+            linesToPrice,
+            libraryLinesCount: latestMissing.length - linesToPrice.length,
+          });
+          return;
+        }
       }
-      setPreviewOpen(false);
-      navigate("/quote/computer-system");
+      savePackage(latest);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load this software package.");
       onRefresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function confirmAgentPackage(pricingByLineKey: Record<string, SoftwarePackageLineAgentPricing>) {
+    if (!pendingAgentPackage) return;
+    setError(null);
+    setBusy(true);
+    try {
+      savePackage(pendingAgentPackage.pkg, pricingByLineKey);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Software package could not be saved.");
     } finally {
       setBusy(false);
     }
@@ -161,7 +208,9 @@ function SoftwarePackageRow({
                       line.configurationCode === item.configurationCode &&
                       quoteItemSystemNumber(line) === null,
                   );
-                  const display = existing ? { ...item, discount: existing.discount } : item;
+                  const display = existing
+                    ? { ...item, discount: existing.discount, agencySalesPrice: existing.agencySalesPrice }
+                    : item;
                   const pricing = quoteLinePricing(display, region);
                   return (
                     <div
@@ -218,6 +267,22 @@ function SoftwarePackageRow({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {pendingAgentPackage && (
+        <QuoteSoftwarePackageAgentDialog
+          pkg={pendingAgentPackage.pkg}
+          linesToPrice={pendingAgentPackage.linesToPrice}
+          libraryLinesCount={pendingAgentPackage.libraryLinesCount}
+          priceListId={priceListId}
+          busy={busy}
+          error={error}
+          onClose={() => {
+            setPendingAgentPackage(null);
+            setError(null);
+          }}
+          onConfirm={confirmAgentPackage}
+        />
+      )}
     </li>
   );
 }

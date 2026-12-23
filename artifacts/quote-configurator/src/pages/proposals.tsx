@@ -29,7 +29,7 @@ import {
 const PAGE_SIZE = 50;
 const COL_WIDTHS_STORAGE_KEY = "to-quote:proposals-col-widths:v2";
 
-type ProposalViewFilter = "open" | "all" | "archived";
+type ProposalViewFilter = "open" | "activated" | "all" | "archived";
 
 const OPEN_STATUSES = new Set<ProposalStatus>(["draft", "sent"]);
 
@@ -87,8 +87,9 @@ export default function ProposalsPage() {
   const [search, setSearch] = useState("");
   const [viewFilter, setViewFilter] = useState<ProposalViewFilter>(() => {
     try {
-      const param = new URLSearchParams(window.location.search).get("status");
+      const param = new URLSearchParams(window.location.search).get("status")?.trim().toLowerCase();
       if (param === "closed" || param === "archived") return "archived";
+      if (param === "active" || param === "sent" || param === "activated") return "activated";
       if (param === "accepted" || param === "ordered") return "all";
     } catch {
       // ignore
@@ -128,12 +129,14 @@ export default function ProposalsPage() {
 
   const viewCounts = useMemo(() => {
     let open = 0;
+    let activated = 0;
     let archived = 0;
     for (const p of rawItems) {
       if (OPEN_STATUSES.has(p.status)) open++;
+      if (p.status === "sent") activated++;
       else if (p.status === "archived") archived++;
     }
-    return { open, all: rawItems.length, archived };
+    return { open, activated, all: rawItems.length, archived };
   }, [rawItems]);
 
   const priceListOptions = useMemo(() => {
@@ -145,6 +148,7 @@ export default function ProposalsPage() {
   const filteredItems = useMemo(() => {
     return rawItems.filter((p) => {
       if (viewFilter === "open" && !OPEN_STATUSES.has(p.status)) return false;
+      if (viewFilter === "activated" && p.status !== "sent") return false;
       if (viewFilter === "archived" && p.status !== "archived") return false;
 
       const fNum = (columnFilters.proposalNumber ?? "").trim().toLowerCase();
@@ -263,6 +267,7 @@ export default function ProposalsPage() {
               {(
                 [
                   { id: "open", label: "Open Proposals", count: viewCounts.open },
+                  { id: "activated", label: "Activated", count: viewCounts.activated },
                   { id: "all", label: "All Proposals", count: viewCounts.all },
                   { id: "archived", label: "Archived Proposals", count: viewCounts.archived },
                 ] as const

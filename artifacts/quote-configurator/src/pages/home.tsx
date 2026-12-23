@@ -285,9 +285,6 @@ export default function HomePage() {
 
       {/* Main dashboard */}
       <div className="mt-6 space-y-6">
-          {/* ETO Requests: same cards as the ETO app's User Dashboard */}
-          <HomeEtoDashboard />
-
           {/* Recent Proposals */}
           <section
             aria-label="Recent proposals"
@@ -351,6 +348,9 @@ export default function HomePage() {
               </ul>
             )}
           </section>
+
+          {/* ETO Requests: same cards as the ETO app's User Dashboard */}
+          <HomeEtoDashboard />
       </div>
 
       {viewing && viewingModel && (

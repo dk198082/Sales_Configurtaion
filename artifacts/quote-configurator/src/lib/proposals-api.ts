@@ -54,6 +54,7 @@ export type ProposalSummary = {
   priceListId: PriceListId;
   priceListLabel: string;
   quoteType: string | null;
+  salesPool?: "System" | "Parts" | "";
   status: ProposalStatus;
   lineCount: number;
   systemCount: number;
@@ -270,6 +271,7 @@ export type SendProposalEmailInput = {
   includeProposalPdf?: boolean;
   includeOrderAgencySheet?: boolean;
   attachmentIds?: number[];
+  generatedAttachments?: { fileName: string; contentType: string; contentBase64: string }[];
   sentBy?: string | null;
 };
 

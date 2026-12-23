@@ -1,7 +1,49 @@
 import type { SoftwarePackage } from "@workspace/api-client-react";
 import { type QuoteItem, type QuoteSystemContext } from "./quote-items";
 import { softwareQuoteSource } from "./quote-line-source";
+import { isHorizonLibrary } from "./quote-libraries";
 import { isSystemNumber, quoteItemSystemNumber } from "./quote-systems";
+
+export type SoftwarePackageLineAgentPricing = {
+  itemCommGroup?: string | null;
+  agencySalesPrice: number;
+  agencyFee: number;
+  agencyCommissionDiscount: number;
+};
+
+export function softwarePackageLineKey(item: Pick<QuoteItem, "itemNumber" | "configurationCode">): string {
+  return `${item.itemNumber}::${item.configurationCode ?? ""}`;
+}
+
+/**
+ * Return only non-library missing lines from a software package that require
+ * Agent pricing (Agency Sales Price & Agency Fee). Horizon Library lines are excluded.
+ */
+export function agentPricedPackageLines(missingItems: QuoteItem[]): QuoteItem[] {
+  return missingItems.filter((item) => !isHorizonLibrary(item));
+}
+
+/**
+ * Apply Agent pricing fields to non-library package lines; library lines are never modified.
+ */
+export function applyAgentPricingToPackageItems(
+  items: QuoteItem[],
+  pricingByLineKey?: Record<string, SoftwarePackageLineAgentPricing>,
+): QuoteItem[] {
+  if (!pricingByLineKey) return items;
+  return items.map((item) => {
+    if (isHorizonLibrary(item)) return item;
+    const agentPricing = pricingByLineKey[softwarePackageLineKey(item)];
+    if (!agentPricing) return item;
+    return {
+      ...item,
+      ...(agentPricing.itemCommGroup ? { itemCommGroup: agentPricing.itemCommGroup } : {}),
+      agencySalesPrice: agentPricing.agencySalesPrice,
+      agencyFee: agentPricing.agencyFee,
+      agencyCommissionDiscount: agentPricing.agencyCommissionDiscount,
+    };
+  });
+}
 
 /** Build the visible heading from current lines, not potentially outdated variant names. */
 export function softwarePackageHeading(pkg: Pick<SoftwarePackage, "name" | "lines">): string {

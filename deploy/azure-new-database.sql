@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS "d365fo"."proposals" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"proposal_number" text NOT NULL,
 	"revision_id" integer DEFAULT 1 NOT NULL,
+	"opportunityid" uuid,
 	"customer_company" text NOT NULL,
 	"end_user" text,
 	"prepared_by" text,
@@ -266,3 +267,25 @@ CREATE TABLE IF NOT EXISTS app.user_sessions (
   expire timestamp(6) NOT NULL
 );
 CREATE INDEX IF NOT EXISTS user_sessions_expire_idx ON app.user_sessions (expire);
+
+-- d365fo.proposals.opportunityid (added after the first Azure script): also for a database made from an earlier script.
+ALTER TABLE "d365fo"."proposals" ADD COLUMN IF NOT EXISTS "opportunityid" uuid;
+CREATE INDEX IF NOT EXISTS "proposals_opportunityid_idx" ON "d365fo"."proposals" USING btree ("opportunityid");
+
+-- app.fo_sales_orders: progress of each F&O sales order created from a proposal (one row per proposal and F&O
+-- environment). The app also creates it at first use; having it here means the app's database user does not need
+-- the right to create tables.
+CREATE TABLE IF NOT EXISTS "app"."fo_sales_orders" (
+	"proposal_id" integer NOT NULL,
+	"base_url" text NOT NULL,
+	"environment" text NOT NULL,
+	"data_area_id" text,
+	"sales_order_number" text,
+	"status" text DEFAULT 'in_progress' NOT NULL,
+	"done" jsonb DEFAULT '{"notes":[],"charges":[],"lines":[],"files":[]}'::jsonb NOT NULL,
+	"last_error" text,
+	"created_by" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	PRIMARY KEY ("proposal_id", "base_url")
+);

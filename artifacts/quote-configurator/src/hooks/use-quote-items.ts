@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { addQuoteItem, moveQuoteItem, parseQuoteItems, quoteItemKey, setQuoteItemQuantity, setQuoteItemServicePrice, setQuoteItemDiscount, setQuoteItemOptional, PRICE_LIST_REGION, type PriceListId, type QuoteItem } from "@/lib/quote-items";
-import { quoteDiscountError, type QuoteDiscount } from "@/lib/quote-discounts";
+import { effectiveUnitPrice, quoteDiscountError, type QuoteDiscount } from "@/lib/quote-discounts";
 import { currencyFor, type RegionKey } from "@/lib/format";
 import type { ServiceCurrency } from "@/lib/quote-services";
 import { mergeTemplateIntoQuote } from "@/lib/quote-templates";
@@ -9,7 +9,12 @@ import { applyQuoteLinePolicy, isQuoteLinePolicy, readQuoteLinePolicy, serialize
 import { getReviewGroups, insertReviewLine, readReviewLayout, reorderReviewLine, resizeReviewSystem, syncReviewLayout, type QuoteReviewLayout } from "@/lib/quote-review-layout";
 import type { SoftwarePackage } from "@workspace/api-client-react";
 import type { QuoteSystemContext } from "@/lib/quote-items";
-import { buildSoftwarePackageItems, missingRecommendedSoftware } from "@/lib/quote-recommended-software";
+import {
+  applyAgentPricingToPackageItems,
+  buildSoftwarePackageItems,
+  missingRecommendedSoftware,
+  type SoftwarePackageLineAgentPricing,
+} from "@/lib/quote-recommended-software";
 import { classifyQuoteLibrary, isHorizonLibrary, libraryClassificationKnown } from "@/lib/quote-libraries";
 import type { LibraryCatalog } from "./use-library-catalog";
 import { configurationReviewLayout, setQuoteItemConfiguration } from "@/lib/quote-configurations";
@@ -93,17 +98,25 @@ export function useQuoteItems(priceListId: PriceListId | null = null, libraryCat
     libraryHistoryReady: libraryCatalog.ready !== false || items.every(libraryClassificationKnown),
     libraryCatalogError: libraryCatalog.error, retryLibraryCatalog: libraryCatalog.retry,
     systemNumbers: quoteSystemNumbers(items, systems.active, reviewLayout, systems.numbers),
-    addSoftwarePackage: (pkg: SoftwarePackage, system: QuoteSystemContext | undefined, systemNumber: number | null) => {
+    addSoftwarePackage: (
+      pkg: SoftwarePackage,
+      system: QuoteSystemContext | undefined,
+      systemNumber: number | null,
+      agentPricingByLineKey?: Record<string, SoftwarePackageLineAgentPricing>,
+    ) => {
       try {
         if (!priceListId) throw new Error("Select a Price List first.");
         requireLibraryHistory();
         if (system?.quoteType === "new-system" && systemNumber !== systemsRef.current.active) throw new Error("The active System changed. Please reopen its software selection.");
         const recommended = buildSoftwarePackageItems(pkg, system, systemNumber)
           .map((item) => applyQuoteLinePolicy(item, policyRef.current, PRICE_LIST_REGION[priceListId]));
-        const missing = missingRecommendedSoftware(itemsRef.current, recommended);
+        const missing = applyAgentPricingToPackageItems(
+          missingRecommendedSoftware(itemsRef.current, recommended),
+          agentPricingByLineKey,
+        );
         for (const item of missing) {
           const region = PRICE_LIST_REGION[priceListId];
-          const problem = quoteDiscountError(item.discount, item.prices[region], currencyFor(region, item.prices));
+          const problem = quoteDiscountError(item.discount, effectiveUnitPrice(item, region), currencyFor(region, item.prices));
           if (problem) throw new Error(`${item.itemNumber}: ${problem}`);
         }
         if (!missing.length) return true;

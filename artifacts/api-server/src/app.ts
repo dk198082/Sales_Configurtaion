@@ -35,7 +35,7 @@ app.use(cors());
 // so the JSON and form parsers must leave those requests alone.
 const isAttachmentUpload = (req: express.Request) =>
   req.method === "PUT" && /^\/api\/(proposals\/\d+\/attachments|part-images)\/upload\//.test(req.path);
-const jsonParser = express.json();
+const jsonParser = express.json({ limit: "35mb" });
 const formParser = express.urlencoded({ extended: true });
 app.use((req, res, next) => (isAttachmentUpload(req) ? next() : jsonParser(req, res, next)));
 app.use((req, res, next) => (isAttachmentUpload(req) ? next() : formParser(req, res, next)));

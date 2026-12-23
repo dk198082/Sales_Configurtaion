@@ -36,18 +36,31 @@ export function QuoteSettingsBar() {
 
   return <section aria-label="Quote settings" data-testid="quote-settings-bar">
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-      <label className={fieldClass}>
-        <span className={labelClass}>Price List</span>
-        <select aria-label="Price List" data-testid="select-quote-price-list"
-          className={`${selectClass} disabled:cursor-default disabled:opacity-90`}
-          value={priceListId ?? ""} disabled={!setPriceList}
-          onChange={(event) => {
-            setError(null);
-            if (!setPriceList?.(event.target.value as PriceListId)) setError("The Price List could not be saved. Your selection has not changed.");
-          }}>
-          {lists.map((list) => <option key={list.id} value={list.id}>{list.label}</option>)}
-        </select>
-      </label>
+      {setPriceList ? (
+        <label className={fieldClass}>
+          <span className={labelClass}>Price List</span>
+          <select aria-label="Price List" data-testid="select-quote-price-list"
+            className={selectClass}
+            value={priceListId ?? ""}
+            onChange={(event) => {
+              setError(null);
+              if (!setPriceList(event.target.value as PriceListId)) setError("The Price List could not be saved. Your selection has not changed.");
+            }}>
+            {lists.map((list) => <option key={list.id} value={list.id}>{list.label}</option>)}
+          </select>
+        </label>
+      ) : (
+        <div className={fieldClass}>
+          <span className={labelClass}>Price List</span>
+          <span
+            aria-label="Price List"
+            data-testid="select-quote-price-list"
+            className="block min-w-0 flex-1 truncate text-sm font-semibold text-foreground"
+          >
+            {lists.find((list) => list.id === priceListId)?.label ?? "—"}
+          </span>
+        </div>
+      )}
       <div className={fieldClass}>
         <label htmlFor="quote-discount-mode" className={labelClass}>Discount</label>
         <select id="quote-discount-mode" aria-label="Discount" data-testid="select-quote-discount" className={selectClass}

@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState, type DragEvent } from "react";
 import { AlertTriangle, Check, CheckCircle2, FileText, Paperclip, Trash2, Upload } from "lucide-react";
 import {
-  ProposalValidationError, updateProposal, uploadProposalAttachment,
+  addProposalNote, ProposalValidationError, updateProposal, uploadProposalAttachment,
   type ProposalDetail,
 } from "@/lib/proposals-api";
 import { PRICE_LIST_REGION } from "@/lib/quote-items";
-import { buildQuoteDocument, type QuoteDocumentDetails } from "@/lib/quote-document";
+import { buildQuoteDocument, normalizeShippingDocuments, type QuoteDocumentDetails } from "@/lib/quote-document";
 import { buildOrderAgencySheet } from "@/lib/order-agency-sheet";
 import { fetchAgencySheetRates } from "@/lib/sales-groups-api";
 import {
@@ -42,6 +42,10 @@ export function FinalizeAcceptDialog({
 }) {
   const [step, setStep] = useState<WizardStep>("po");
   const [stepError, setStepError] = useState<string | null>(null);
+  const [customerReference, setCustomerReference] = useState((details.customerReference ?? "").trim());
+  const [requestedShipDate, setRequestedShipDate] = useState((details.requestedShipDate ?? "").trim());
+  const [confirmedShipDate, setConfirmedShipDate] = useState((details.confirmedShipDate ?? "").trim());
+  const [fieldsTouched, setFieldsTouched] = useState(false);
   const [poFiles, setPoFiles] = useState<File[]>([]);
   const [draggingOver, setDraggingOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -51,8 +55,11 @@ export function FinalizeAcceptDialog({
     () => ({
       ...details,
       quoteNumber: proposal.proposalNumber,
+      customerReference: customerReference.trim(),
+      requestedShipDate: requestedShipDate.trim(),
+      confirmedShipDate: confirmedShipDate.trim(),
     }),
-    [details, proposal.proposalNumber],
+    [details, proposal.proposalNumber, customerReference, requestedShipDate, confirmedShipDate],
   );
 
   const docModel = useMemo(() => {
@@ -90,8 +97,27 @@ export function FinalizeAcceptDialog({
     addPoFiles(event.dataTransfer.files);
   }
 
+  function validateRequiredFields(): boolean {
+    setFieldsTouched(true);
+    const missing: string[] = [];
+    if (!customerReference.trim()) missing.push("Customer Reference / RFQ");
+    if (!requestedShipDate.trim()) missing.push("Requested Ship Date");
+    if (!confirmedShipDate.trim()) missing.push("Confirmed Ship Date");
+    if (missing.length > 0) {
+      setStepError(
+        `${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required before continuing.`,
+      );
+      return false;
+    }
+    return true;
+  }
+
   async function handleConfirmAccept() {
     if (submitting) return;
+    if (!validateRequiredFields()) {
+      setStep("po");
+      return;
+    }
     setSubmitting(true);
     setStepError(null);
     try {
@@ -135,6 +161,28 @@ export function FinalizeAcceptDialog({
           fileName: agencySheetFileName,
         });
         await uploadProposalAttachment(proposal.id, agencyPdfFile, uploadedBy);
+      }
+
+      const selectedShippingDocs = normalizeShippingDocuments(mergedDetails.shippingDocuments).filter(
+        (doc) => doc.toLowerCase() !== "none",
+      );
+      if (selectedShippingDocs.length > 0) {
+        const shippingDocsDetails = selectedShippingDocs.join(", ");
+        const alreadyRecorded = (proposal.notes ?? []).some(
+          (note) =>
+            note.salesOrderNoteId.trim() === "Order Shipping Documents Required" &&
+            note.notesType.trim() === "Shipping Notes" &&
+            (note.restrictions ?? "").trim() === "Internal" &&
+            note.details.trim() === shippingDocsDetails,
+        );
+        if (!alreadyRecorded) {
+          await addProposalNote(proposal.id, {
+            salesOrderNoteId: "Order Shipping Documents Required",
+            notesType: "Shipping Notes",
+            restrictions: "Internal",
+            details: shippingDocsDetails,
+          });
+        }
       }
 
       const updated = await updateProposal(proposal.id, {
@@ -220,9 +268,67 @@ export function FinalizeAcceptDialog({
           </div>
         )}
 
-        {/* STEP 1: Attach Purchase Order */}
+        {/* STEP 1: PO Reference, Ship Dates & Attach Purchase Order */}
         {step === "po" && (
           <div data-testid="finalize-step-po" className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-md border border-border bg-muted/15 p-3.5">
+              <div className="sm:col-span-2">
+                <label htmlFor="finalize-customer-reference" className="mb-1 block text-xs font-medium text-foreground">
+                  Customer Reference / RFQ (PO Number) <span className="text-destructive">*</span>
+                </label>
+                <input
+                  id="finalize-customer-reference"
+                  data-testid="input-finalize-customer-reference"
+                  type="text"
+                  required
+                  placeholder="Enter customer PO / RFQ number"
+                  aria-invalid={fieldsTouched && !customerReference.trim()}
+                  value={customerReference}
+                  onChange={(e) => {
+                    setCustomerReference(e.target.value);
+                    if (stepError) setStepError(null);
+                  }}
+                  className="w-full rounded-sm border border-input bg-background px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive"
+                />
+              </div>
+              <div>
+                <label htmlFor="finalize-requested-ship-date" className="mb-1 block text-xs font-medium text-foreground">
+                  Requested Ship Date <span className="text-destructive">*</span>
+                </label>
+                <input
+                  id="finalize-requested-ship-date"
+                  data-testid="input-finalize-requested-ship-date"
+                  type="date"
+                  required
+                  aria-invalid={fieldsTouched && !requestedShipDate.trim()}
+                  value={requestedShipDate}
+                  onChange={(e) => {
+                    setRequestedShipDate(e.target.value);
+                    if (stepError) setStepError(null);
+                  }}
+                  className="w-full rounded-sm border border-input bg-background px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive"
+                />
+              </div>
+              <div>
+                <label htmlFor="finalize-confirmed-ship-date" className="mb-1 block text-xs font-medium text-foreground">
+                  Confirmed Ship Date <span className="text-destructive">*</span>
+                </label>
+                <input
+                  id="finalize-confirmed-ship-date"
+                  data-testid="input-finalize-confirmed-ship-date"
+                  type="date"
+                  required
+                  aria-invalid={fieldsTouched && !confirmedShipDate.trim()}
+                  value={confirmedShipDate}
+                  onChange={(e) => {
+                    setConfirmedShipDate(e.target.value);
+                    if (stepError) setStepError(null);
+                  }}
+                  className="w-full rounded-sm border border-input bg-background px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive"
+                />
+              </div>
+            </div>
+
             <div
               onDragOver={(e) => { e.preventDefault(); setDraggingOver(true); }}
               onDragLeave={() => setDraggingOver(false)}
@@ -307,7 +413,11 @@ export function FinalizeAcceptDialog({
               <button
                 type="button"
                 data-testid="button-finalize-po-next"
-                onClick={() => { setStepError(null); setStep("preview"); }}
+                onClick={() => {
+                  if (!validateRequiredFields()) return;
+                  setStepError(null);
+                  setStep("preview");
+                }}
                 className="h-9 cursor-pointer rounded-sm bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90"
               >
                 {poFiles.length > 0 ? "Continue to Preview" : "Skip PO & Preview"}
@@ -325,6 +435,18 @@ export function FinalizeAcceptDialog({
                   <strong className="text-foreground">Will attach:</strong> {acceptedFileName}
                   {isAgent ? ` + ${agencySheetFileName}` : ""}
                   {poFiles.length > 0 ? ` + ${poFiles.map((f) => f.name).join(", ")}` : ""}
+                </span>
+                <span>·</span>
+                <span>
+                  <strong className="text-foreground">Customer Reference / RFQ:</strong> {customerReference.trim()}
+                </span>
+                <span>·</span>
+                <span>
+                  <strong className="text-foreground">Requested Ship Date:</strong> {requestedShipDate}
+                </span>
+                <span>·</span>
+                <span>
+                  <strong className="text-foreground">Confirmed Ship Date:</strong> {confirmedShipDate}
                 </span>
                 <span>·</span>
                 <span>Status will change to <strong className="text-emerald-700">Accepted</strong></span>

@@ -22,12 +22,17 @@ import {
   uploadAttachmentStream,
 } from "../lib/attachment-storage";
 import {
+  isAgentSellingEntity,
   isValidEmail,
   normalizeEmailList,
+  orderAgencySheetAttachmentName,
+  proposalReportAttachmentName,
   resolveProposalEmailAttachments,
   sendProposalEmailTransport,
+  type EmailAttachmentBinary,
 } from "../lib/proposal-email";
 import { authDisabled } from "../lib/auth";
+import { resolveNamedPlaceOnActivate } from "../lib/proposal-named-place";
 import { signedInUser } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -62,7 +67,7 @@ function isDraftProposalNumber(value: string): boolean {
 }
 
 function generateServerProposalNumber(_now = new Date()): string {
-  const token = crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
+  const token = crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
   return `P-${token}`;
 }
 
@@ -181,10 +186,60 @@ function summarizeSystemTypes(row: typeof proposalsTable.$inferSelect) {
     .sort((a, b) => a.type.localeCompare(b.type));
 }
 
+function deriveSalesPool(input: {
+  quoteType?: string | null;
+  systemCount?: number | null;
+  items?: unknown[] | null;
+}): "System" | "Parts" | "" {
+  const qt = (input.quoteType ?? "").trim().toLowerCase();
+  const items = Array.isArray(input.items) ? input.items : [];
+  const hasSystems =
+    (typeof input.systemCount === "number" && input.systemCount > 0) ||
+    qt.includes("system") ||
+    items.some((raw) => {
+      if (!raw || typeof raw !== "object") return false;
+      const item = raw as { systemNumber?: unknown; source?: { kind?: unknown } | null };
+      return (typeof item.systemNumber === "number" && Number.isFinite(item.systemNumber)) || item.source?.kind === "machine";
+    });
+  if (hasSystems) return "System";
+
+  const isSoftwareOnly =
+    qt.includes("software") ||
+    (items.length > 0 &&
+      items.every((raw) => Boolean(raw && typeof raw === "object" && (raw as { source?: { kind?: unknown } | null }).source?.kind === "software")));
+  if (isSoftwareOnly) return "System";
+
+  if (qt.includes("tooling") || qt.includes("accessor") || qt.includes("part") || items.length > 0) {
+    return "Parts";
+  }
+
+  return "";
+}
+
+const OPPORTUNITY_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function extractOpportunityUuid(
+  explicit: unknown,
+  details: Record<string, unknown>,
+  fallback: string | null = null,
+): string | null {
+  const candidates = [explicit, details.opportunityId, details.opportunityid, fallback];
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string") continue;
+    const trimmed = candidate.trim();
+    if (OPPORTUNITY_UUID_RE.test(trimmed)) return trimmed.toLowerCase();
+  }
+  return null;
+}
+
 function serializeSummary(row: typeof proposalsTable.$inferSelect) {
   const shippingAddress = extractShippingAddress(row);
   const details = parseJson<Record<string, unknown>>(row.detailsJson, {});
-  const opportunityId = typeof details.opportunityId === "string" && details.opportunityId.trim() ? details.opportunityId.trim() : null;
+  const items = parseJson<unknown[]>(row.itemsJson, []);
+  const salesPool = deriveSalesPool({ quoteType: row.quoteType, systemCount: row.systemCount, items });
+  const opportunityId =
+    row.opportunityid ??
+    (typeof details.opportunityId === "string" && details.opportunityId.trim() ? details.opportunityId.trim() : null);
   const opportunityTopic = typeof details.opportunityTopic === "string" && details.opportunityTopic.trim() ? details.opportunityTopic.trim() : null;
   return {
     id: row.id,
@@ -200,6 +255,7 @@ function serializeSummary(row: typeof proposalsTable.$inferSelect) {
     priceListId: row.priceListId,
     priceListLabel: row.priceListLabel,
     quoteType: row.quoteType,
+    salesPool,
     status: normalizeStatus(row.status) ?? row.status,
     lineCount: row.lineCount,
     systemCount: row.systemCount,
@@ -232,7 +288,7 @@ function serializeRevision(row: typeof proposalRevisionsTable.$inferSelect) {
 async function updateRevisionSentDetails(
   proposalId: number,
   revisionId: number,
-  sentDetails: { sentTo: string; sentDate: string; sentAt: string },
+  sentDetails: { sentTo: string; sentDate: string; sentAt: string; namedPlace?: string },
 ) {
   const [revision] = await db
     .select()
@@ -308,10 +364,13 @@ async function loadFullProposal(id: number) {
       .where(eq(quoteSalesOrderNotesTable.proposalNumberRef, row.proposalNumber))
       .orderBy(desc(quoteSalesOrderNotesTable.createdOn), desc(quoteSalesOrderNotesTable.rowid)),
   ]);
+  const summary = serializeSummary(row);
+  const parsedDetails = parseJson<Record<string, unknown>>(row.detailsJson, {});
+  const parsedItems = parseJson<unknown[]>(row.itemsJson, []);
   return {
-    ...serializeSummary(row),
-    details: parseJson(row.detailsJson, {}),
-    items: parseJson(row.itemsJson, []),
+    ...summary,
+    details: { ...parsedDetails, salesPool: summary.salesPool },
+    items: parsedItems,
     layout: parseJson(row.layoutJson, null),
     revisions: revisions.map(serializeRevision),
     attachments: attachments.map(serializeAttachment),
@@ -399,6 +458,8 @@ router.get("/proposals/export", async (req, res, next) => {
     let serialized = rows.map(serializeSummary);
     if (view === "open") {
       serialized = serialized.filter((row) => row.status === "draft" || row.status === "sent");
+    } else if (view === "activated" || view === "active") {
+      serialized = serialized.filter((row) => row.status === "sent");
     } else if (view === "archived" || view === "closed") {
       serialized = serialized.filter((row) => row.status === "archived");
     }
@@ -521,7 +582,11 @@ router.post("/proposals", async (req, res, next) => {
       return;
     }
 
-    const details = { ...rawDetails, quoteNumber: proposalNumber };
+    const lineCount = typeof body.lineCount === "number" && Number.isInteger(body.lineCount) && body.lineCount >= 0 ? body.lineCount : items.length;
+    const systemCount = typeof body.systemCount === "number" && Number.isInteger(body.systemCount) && body.systemCount >= 0 ? body.systemCount : 0;
+    const quoteType = optionalString(body.quoteType, 80);
+    const salesPool = deriveSalesPool({ quoteType, systemCount, items });
+    const details = { ...rawDetails, quoteNumber: proposalNumber, salesPool };
 
     const rawTotals = Array.isArray(body.totals) ? body.totals : [];
     const totals = rawTotals
@@ -531,13 +596,14 @@ router.post("/proposals", async (req, res, next) => {
       )
       .map((entry) => ({ currency: entry.currency.slice(0, 16), net: entry.net, list: entry.list }));
 
-    const lineCount = typeof body.lineCount === "number" && Number.isInteger(body.lineCount) && body.lineCount >= 0 ? body.lineCount : items.length;
-    const systemCount = typeof body.systemCount === "number" && Number.isInteger(body.systemCount) && body.systemCount >= 0 ? body.systemCount : 0;
     const createdByUserId = typeof body.createdByUserId === "number" && Number.isInteger(body.createdByUserId) && body.createdByUserId > 0 ? body.createdByUserId : null;
     const shipping = parseShippingInput(body.shippingAddress);
 
+    const opportunityid = extractOpportunityUuid(body.opportunityid ?? body.opportunityId, details);
+
     const values = {
       proposalNumber,
+      opportunityid,
       customerCompany,
       endUser: optionalString(body.endUser, 300),
       preparedBy: optionalString(body.preparedBy, 200),
@@ -545,7 +611,7 @@ router.post("/proposals", async (req, res, next) => {
       validUntil: optionalString(body.validUntil, 60),
       priceListId,
       priceListLabel,
-      quoteType: optionalString(body.quoteType, 80),
+      quoteType,
       status,
       lineCount,
       systemCount,
@@ -593,7 +659,7 @@ router.post("/proposals", async (req, res, next) => {
             : isDraftProposalNumber(existing.proposalNumber)
               ? existing.proposalNumber
               : proposalNumber;
-      const syncedDetails = { ...rawDetails, quoteNumber: resolvedNumber };
+      const syncedDetails = { ...rawDetails, quoteNumber: resolvedNumber, salesPool };
       const syncedDetailsJson = JSON.stringify(syncedDetails);
       await db
         .update(proposalsTable)
@@ -694,12 +760,29 @@ router.patch("/proposals/:id", async (req, res, next) => {
         ? generateServerProposalNumber()
         : existing.proposalNumber;
 
+    const existingItems = parseJson<unknown[]>(existing.itemsJson, []);
+    const salesPool = deriveSalesPool({
+      quoteType: existing.quoteType,
+      systemCount: existing.systemCount,
+      items: existingItems,
+    });
     const mergedDetails: Record<string, unknown> = {
       ...existingDetails,
       ...(incomingDetails ?? {}),
       ...(incomingShipping ? { shipToAddress: formatShippingAddressText(nextShipping) } : {}),
       quoteNumber: promotedNumber,
+      salesPool,
     };
+    if (normalizeStatus(existing.status) === "draft" && nextStatus === "sent") {
+      const resolvedNamedPlace = await resolveNamedPlaceOnActivate({
+        details: mergedDetails,
+        shippingAddress: nextShipping,
+        customerCompany: existing.customerCompany,
+      });
+      if (resolvedNamedPlace) {
+        mergedDetails.namedPlace = resolvedNamedPlace;
+      }
+    }
 
     const nextCustomerCompany = nonEmptyString(body.customerCompany ?? mergedDetails.customerCompany, 300) ?? existing.customerCompany;
     const nextQuoteDate = nonEmptyString(body.quoteDate ?? mergedDetails.quoteDate, 60) ?? existing.quoteDate;
@@ -719,10 +802,17 @@ router.patch("/proposals/:id", async (req, res, next) => {
         ? optionalString(incomingDetails.validUntil, 60)
         : existing.validUntil;
 
+    const nextOpportunityId = extractOpportunityUuid(
+      body.opportunityid ?? body.opportunityId,
+      mergedDetails,
+      existing.opportunityid,
+    );
+
     await db
       .update(proposalsTable)
       .set({
         proposalNumber: promotedNumber,
+        opportunityid: nextOpportunityId,
         status: nextStatus,
         customerCompany: nextCustomerCompany,
         endUser: nextEndUser,
@@ -806,10 +896,17 @@ router.post("/proposals/:id/revisions", async (req, res, next) => {
     const now = new Date();
     const detailsJson = JSON.stringify(mergedDetails);
 
+    const nextOpportunityId = extractOpportunityUuid(
+      body.opportunityid ?? body.opportunityId,
+      mergedDetails,
+      existing.opportunityid,
+    );
+
     await db
       .update(proposalsTable)
       .set({
         revisionId: nextRevisionId,
+        opportunityid: nextOpportunityId,
         status: nextStatus,
         customerCompany: nonEmptyString(mergedDetails.customerCompany, 300) ?? existing.customerCompany,
         endUser: optionalString(mergedDetails.endUser, 300) ?? existing.endUser,
@@ -938,28 +1035,116 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
       selectedAttachmentNames,
     });
 
-    const emailResult = await sendProposalEmailTransport({
-      proposalId: id,
-      proposalNumber: promotedNumber,
-      revisionId: existing.revisionId,
-      from,
-      to,
-      cc,
-      subject,
-      body: message,
-      includeProposalPdf: resolvedAttachments.includeProposalPdf,
-      includeOrderAgencySheet: resolvedAttachments.includeOrderAgencySheet,
-      attachmentNames: resolvedAttachments.attachmentNames,
-      sentBy,
+    const isAccepted = currentStatus === "accepted";
+    const allowAgencySheet = isAgentSellingEntity(existingDetails.sellingEntity) && isAccepted;
+    const expectedProposalNames = new Set([
+      proposalReportAttachmentName(promotedNumber, existing.revisionId, isAccepted).toLowerCase(),
+      proposalReportAttachmentName(existing.proposalNumber, existing.revisionId, isAccepted).toLowerCase(),
+    ]);
+    const expectedAgencyNames = new Set([
+      orderAgencySheetAttachmentName(promotedNumber, existing.revisionId).toLowerCase(),
+      orderAgencySheetAttachmentName(existing.proposalNumber, existing.revisionId).toLowerCase(),
+    ]);
+
+    const binaryAttachments: EmailAttachmentBinary[] = [];
+    const seenBinaryNames = new Set<string>();
+    const addBinary = (att: EmailAttachmentBinary) => {
+      const key = att.fileName.trim().toLowerCase();
+      if (!key || seenBinaryNames.has(key) || att.content.length === 0) return;
+      if (!allowAgencySheet && /order-agency-sheet/i.test(att.fileName)) return;
+      seenBinaryNames.add(key);
+      binaryAttachments.push(att);
+    };
+
+    const rawGenerated = Array.isArray(body.generatedAttachments) ? body.generatedAttachments : [];
+    for (const entry of rawGenerated) {
+      if (!entry || typeof entry !== "object") continue;
+      const item = entry as { fileName?: unknown; contentType?: unknown; contentBase64?: unknown };
+      const fileName = nonEmptyString(item.fileName, 255);
+      const contentBase64 = typeof item.contentBase64 === "string" ? item.contentBase64.trim() : "";
+      if (!fileName || !contentBase64) continue;
+      const contentType = nonEmptyString(item.contentType, 160) ?? "application/pdf";
+      const content = Buffer.from(contentBase64, "base64");
+      addBinary({ fileName, contentType, content });
+    }
+
+    const storedToAttach = existingAttachments.filter((att) => {
+      const lower = att.fileName.trim().toLowerCase();
+      if (requestedAttachmentIds.includes(att.id)) return true;
+      if (resolvedAttachments.includeProposalPdf && expectedProposalNames.has(lower)) return true;
+      if (resolvedAttachments.includeOrderAgencySheet && expectedAgencyNames.has(lower)) return true;
+      return false;
     });
+
+    for (const att of storedToAttach) {
+      const key = att.fileName.trim().toLowerCase();
+      if (seenBinaryNames.has(key)) continue;
+      if (!allowAgencySheet && /order-agency-sheet/i.test(att.fileName)) continue;
+      if (!isBlobPath(att.storagePath)) continue;
+      try {
+        const stream = await downloadAttachmentStream(att.storagePath);
+        if (!stream) {
+          res.status(502).json({
+            error: `Attachment "${att.fileName}" could not be found in storage.`,
+          });
+          return;
+        }
+        const chunks: Buffer[] = [];
+        for await (const chunk of stream) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        addBinary({
+          fileName: att.fileName,
+          contentType: att.contentType || "application/octet-stream",
+          content: Buffer.concat(chunks),
+        });
+      } catch (attErr) {
+        res.status(502).json({
+          error: `Could not read attachment "${att.fileName}" from storage: ${attErr instanceof Error ? attErr.message : String(attErr)}`,
+        });
+        return;
+      }
+    }
+
+    let emailResult;
+    try {
+      emailResult = await sendProposalEmailTransport({
+        proposalId: id,
+        proposalNumber: promotedNumber,
+        revisionId: existing.revisionId,
+        from,
+        to,
+        cc,
+        subject,
+        body: message,
+        includeProposalPdf: resolvedAttachments.includeProposalPdf,
+        includeOrderAgencySheet: resolvedAttachments.includeOrderAgencySheet,
+        attachmentNames: resolvedAttachments.attachmentNames,
+        attachments: binaryAttachments,
+        sentBy,
+      });
+    } catch (mailErr) {
+      res.status(502).json({
+        error: mailErr instanceof Error ? mailErr.message : "Failed to send email via Microsoft Graph.",
+      });
+      return;
+    }
 
     const sentDate = now.toISOString().slice(0, 10);
     const sentAt = now.toISOString();
     const sentTo = to.join(", ");
+    const resolvedNamedPlace = isDraft
+      ? await resolveNamedPlaceOnActivate({
+          details: existingDetails,
+          shippingAddress: extractShippingAddress(existing),
+          customerCompany: existing.customerCompany,
+        })
+      : "";
 
     const updatedDetailsJson = JSON.stringify({
       ...existingDetails,
       quoteNumber: promotedNumber,
+      ...(resolvedNamedPlace ? { namedPlace: resolvedNamedPlace } : {}),
       ...(from ? { sentFrom: from } : {}),
       sentTo,
       sentDate,
@@ -979,7 +1164,12 @@ router.post("/proposals/:id/send-email", async (req, res, next) => {
     if (promotedNumber !== existing.proposalNumber) {
       await syncSalesOrderNotesProposalNumber(existing.proposalNumber, promotedNumber);
     }
-    await updateRevisionSentDetails(id, existing.revisionId, { sentTo, sentDate, sentAt });
+    await updateRevisionSentDetails(id, existing.revisionId, {
+      sentTo,
+      sentDate,
+      sentAt,
+      ...(resolvedNamedPlace ? { namedPlace: resolvedNamedPlace } : {}),
+    });
     const detail = await loadFullProposal(id);
     res.json({ proposal: detail, email: emailResult });
   } catch (err) {
@@ -1023,9 +1213,15 @@ router.post("/proposals/:id/mark-sent", async (req, res, next) => {
       ? generateServerProposalNumber(now)
       : existing.proposalNumber;
     const existingDetails = parseJson<Record<string, unknown>>(existing.detailsJson, {});
+    const resolvedNamedPlace = await resolveNamedPlaceOnActivate({
+      details: existingDetails,
+      shippingAddress: extractShippingAddress(existing),
+      customerCompany: existing.customerCompany,
+    });
     const updatedDetailsJson = JSON.stringify({
       ...existingDetails,
       quoteNumber: promotedNumber,
+      ...(resolvedNamedPlace ? { namedPlace: resolvedNamedPlace } : {}),
       sentTo,
       sentDate,
       sentAt,
@@ -1042,7 +1238,12 @@ router.post("/proposals/:id/mark-sent", async (req, res, next) => {
       .where(eq(proposalsTable.id, id));
 
     await syncSalesOrderNotesProposalNumber(existing.proposalNumber, promotedNumber);
-    await updateRevisionSentDetails(id, existing.revisionId, { sentTo, sentDate, sentAt });
+    await updateRevisionSentDetails(id, existing.revisionId, {
+      sentTo,
+      sentDate,
+      sentAt,
+      ...(resolvedNamedPlace ? { namedPlace: resolvedNamedPlace } : {}),
+    });
     const detail = await loadFullProposal(id);
     res.json(detail);
   } catch (err) {

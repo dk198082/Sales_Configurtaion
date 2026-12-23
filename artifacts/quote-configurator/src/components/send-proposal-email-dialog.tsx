@@ -6,10 +6,29 @@ import {
   type SendProposalEmailResponse,
 } from "@/lib/proposals-api";
 import type { AccountContact } from "@/lib/opportunities-api";
-import type { QuoteDocumentDetails } from "@/lib/quote-document";
-import { acceptedProposalPdfFileName, orderAgencySheetPdfFileName } from "@/lib/quote-document-pdf";
+import { buildQuoteDocument, type QuoteDocumentDetails } from "@/lib/quote-document";
+import { PRICE_LIST_REGION } from "@/lib/quote-items";
+import { buildOrderAgencySheet } from "@/lib/order-agency-sheet";
+import { fetchAgencySheetRates } from "@/lib/sales-groups-api";
+import {
+  acceptedProposalPdfFileName,
+  generateOrderAgencySheetPdfFile,
+  generateProposalPdfFile,
+  orderAgencySheetPdfFileName,
+} from "@/lib/quote-document-pdf";
 import { isAgentSellingEntity, resolveDefaultRecipientEmail } from "@/lib/proposal-email-helpers";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+async function fileToBase64(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
 
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -176,6 +195,60 @@ export function SendProposalEmailDialog({
     setSubmitting(true);
     setError(null);
     try {
+      const generatedAttachments: { fileName: string; contentType: string; contentBase64: string }[] = [];
+      const storedNames = new Set(proposal.attachments.map((a) => a.fileName.trim().toLowerCase()));
+      const region = PRICE_LIST_REGION[proposal.priceListId];
+
+      if (includeProposalPdf && !storedNames.has(proposalReportFileName.toLowerCase())) {
+        const docModel = buildQuoteDocument(proposal.items, proposal.layout, region, {
+          includeOptional: details.includeOptional,
+        });
+        const pdfFile = await generateProposalPdfFile({
+          model: docModel,
+          details: { ...details, quoteNumber: proposal.proposalNumber },
+          priceListLabel: proposal.priceListLabel,
+          fileName: proposalReportFileName,
+          accepted: isFinalized,
+        });
+        generatedAttachments.push({
+          fileName: pdfFile.name,
+          contentType: pdfFile.type || "application/pdf",
+          contentBase64: await fileToBase64(pdfFile),
+        });
+      }
+
+      if (canAttachAgencySheet && includeOrderAgencySheet && !storedNames.has(agencySheetFileName.toLowerCase())) {
+        const salesGroup = (details.salesGroup ?? "").trim();
+        const itemNumbers = [...new Set(proposal.items.map((i) => i.itemNumber).filter(Boolean))];
+        const ratesResponse = itemNumbers.length > 0
+          ? await fetchAgencySheetRates(salesGroup, itemNumbers).catch(() => ({
+              salesGroup,
+              salesGroupName: "",
+              ratesByItemNumber: {},
+            }))
+          : { salesGroup, salesGroupName: "", ratesByItemNumber: {} };
+        const agencyModel = buildOrderAgencySheet({
+          items: proposal.items,
+          region,
+          ratesByItemNumber: ratesResponse.ratesByItemNumber,
+        });
+        const agencyPdfFile = await generateOrderAgencySheetPdfFile({
+          model: agencyModel,
+          details: { ...details, quoteNumber: proposal.proposalNumber },
+          priceListLabel: proposal.priceListLabel,
+          proposalNumber: proposal.proposalNumber,
+          revisionNumber: proposal.revisionId,
+          salesGroup,
+          salesGroupName: ratesResponse.salesGroupName || "",
+          fileName: agencySheetFileName,
+        });
+        generatedAttachments.push({
+          fileName: agencyPdfFile.name,
+          contentType: agencyPdfFile.type || "application/pdf",
+          contentBase64: await fileToBase64(agencyPdfFile),
+        });
+      }
+
       const result = await sendProposalEmail(proposal.id, {
         from: senderEmail?.trim() || null,
         to,
@@ -185,6 +258,7 @@ export function SendProposalEmailDialog({
         includeProposalPdf,
         includeOrderAgencySheet: canAttachAgencySheet ? includeOrderAgencySheet : false,
         attachmentIds: selectedAttachmentIds.filter((id) => extraAttachments.some((a) => a.id === id)),
+        generatedAttachments,
         sentBy: senderName ?? details.preparedBy ?? null,
       });
       onSent(result.proposal, result.email);
@@ -219,16 +293,16 @@ export function SendProposalEmailDialog({
         </DialogHeader>
 
         <div
-          data-testid="send-email-test-mode-notice"
-          className="flex items-start gap-2 rounded-sm border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-900"
+          data-testid="send-email-graph-notice"
+          className="flex items-start gap-2 rounded-sm border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-foreground"
         >
-          <Info aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+          <Info aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
           <span>
-            <strong>Test mode:</strong> No live email provider is connected yet. Clicking <strong>Send Email</strong> simulates delivery
+            Sends via <strong>Microsoft Graph</strong> from your Microsoft 365 mailbox (saved to Sent Items)
             {proposal.status === "draft" ? (
-              <> and updates the Proposal status from <strong>Draft</strong> to <strong>Active</strong>.</>
+              <> and activates the Proposal from <strong>Draft</strong> to <strong>Active</strong>.</>
             ) : (
-              <> and records the test email on this proposal.</>
+              <> and records the sent details on this proposal.</>
             )}
           </span>
         </div>

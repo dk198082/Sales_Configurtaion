@@ -1,4 +1,4 @@
-import { serial, text, integer, timestamp, index } from "drizzle-orm/pg-core";
+import { serial, text, integer, timestamp, index, uuid } from "drizzle-orm/pg-core";
 import { crmSchema, d365foSchema } from "./schemas";
 
 export const proposalsTable = d365foSchema.table(
@@ -7,6 +7,7 @@ export const proposalsTable = d365foSchema.table(
     id: serial("id").primaryKey(),
     proposalNumber: text("proposal_number").notNull(),
     revisionId: integer("revision_id").notNull().default(1),
+    opportunityid: uuid("opportunityid"),
     customerCompany: text("customer_company").notNull(),
     endUser: text("end_user"),
     preparedBy: text("prepared_by"),
@@ -36,6 +37,7 @@ export const proposalsTable = d365foSchema.table(
   (table) => [
     index("proposals_number_idx").on(table.proposalNumber),
     index("proposals_updated_idx").on(table.updatedAt),
+    index("proposals_opportunityid_idx").on(table.opportunityid),
   ],
 );
 
