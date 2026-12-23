@@ -7,6 +7,8 @@ export function WorkingAsSelect({ variant = "sidebar" }: { variant?: "sidebar" |
   if (auth.status === "signed-in") return <SignedInUser variant={variant} />;
   return <WorkingAsPicker variant={variant} />;
 }
+const isEmbedded =
+    typeof window !== "undefined" && window.self !== window.top;
 
 /** The signed-in Microsoft user, their role and Sign out. */
 function SignedInUser({ variant }: { variant: "sidebar" | "compact" }) {
@@ -24,10 +26,12 @@ function SignedInUser({ variant }: { variant: "sidebar" | "compact" }) {
           <p className="truncate text-xs font-semibold" title={user.email} data-testid="text-signed-in-name">{user.access === "read" ? `${user.name} (Read Only)` : formatWorkingAsLabel(user, user.role)}</p>
           <p className={`truncate text-[10.5px] ${muted}`}>{user.email}</p>
         </div>
+        {!isEmbedded && (
         <button type="button" onClick={() => void signOut()} data-testid="button-sign-out" title="Sign out" aria-label="Sign out"
           className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${muted} hover:bg-sidebar-accent/60 hover:text-sidebar-foreground`}>
           <LogOut className="h-3.5 w-3.5" />
         </button>
+         )}
       </div>
     </div>
   );
