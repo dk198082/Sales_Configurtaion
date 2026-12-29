@@ -1,7 +1,7 @@
 ﻿# syntax=docker/dockerfile:1
 # Single container for Azure: the API server also serves the built web app (STATIC_DIR).
 
-FROM node:22-slim AS build
+FROM node:24-slim AS build
 WORKDIR /app
 
 # Same pnpm as in Replit, so the lockfile is read the same way.
@@ -32,7 +32,7 @@ RUN NODE_ENV=production pnpm --filter @workspace/api-server run build
 RUN node deploy/docker-runtime-deps.mjs artifacts/api-server /runtime \
  && cd /runtime && npm install --omit=dev --no-audit --no-fund
 
-FROM node:22-slim AS runtime
+FROM node:24-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=24972
