@@ -30,6 +30,13 @@ async function buildAll() {
     external: [
       "*.node",
       "sharp",
+      // Reading customer POs (src/lib/po-text.ts): pdf.js, its canvas, and OCR load their own workers and data files.
+      "pdfjs-dist",
+      "pdfjs-dist/*",
+      "@napi-rs/*",
+      "tesseract.js",
+      "tesseract.js-core",
+      "@tesseract.js-data/*",
       "better-sqlite3",
       "sqlite3",
       "canvas",
