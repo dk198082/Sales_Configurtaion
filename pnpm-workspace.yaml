@@ -8,6 +8,7 @@ allowBuilds:
   core-js: false
   esbuild: true
   sharp: true
+  tesseract.js: set this to true or false
 
 autoInstallPeers: false
 
