@@ -44,7 +44,8 @@ export function FinalizeAcceptDialog({
   const [stepError, setStepError] = useState<string | null>(null);
   const [customerReference, setCustomerReference] = useState((details.customerReference ?? "").trim());
   const [requestedShipDate, setRequestedShipDate] = useState((details.requestedShipDate ?? "").trim());
-  const [confirmedShipDate, setConfirmedShipDate] = useState((details.confirmedShipDate ?? "").trim());
+  // Confirmed Ship Date is no longer asked here; any value already on the proposal is kept as it is.
+  const confirmedShipDate = (details.confirmedShipDate ?? "").trim();
   const [fieldsTouched, setFieldsTouched] = useState(false);
   const [poFiles, setPoFiles] = useState<File[]>([]);
   const [draggingOver, setDraggingOver] = useState(false);
@@ -85,12 +86,8 @@ export function FinalizeAcceptDialog({
         setCustomerReference(result.poNumber);
         setStepError(null);
       }
-      if (
-        result.addressCheck.status === "mismatch" ||
-        result.addressCheck.status === "missing_proposal_address"
-      ) {
-        setAddressMismatchOpen(true);
-      }
+      // A Shipping Address that differs from the PO is shown in the warning box in this step (with Compare);
+      // no pop-up opens by itself.
     } catch {
       // Non-fatal: user can still type PO number & verify shipping address manually
     } finally {
@@ -115,8 +112,11 @@ export function FinalizeAcceptDialog({
     setStepError(null);
     setPoFiles((prev) => [...prev, ...list]);
     // Automatically read the first newly attached PO file to extract PO # & verify Delivery Address
+    // Every format is read on the server (PDF, scanned PDF, picture, Word, Excel, e-mail, text); a PDF is preferred.
     const firstReadable =
-      list.find((f) => /\.(pdf|docx|txt|csv|eml)$/i.test(f.name) || f.type === "application/pdf") ?? list[0];
+      list.find((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf") ??
+      list.find((f) => /\.(docx?|xlsx?|txt|csv|eml|msg|rtf|html?|jpe?g|png|tiff?|bmp|gif|webp|heic|odt|ods|pptx)$/i.test(f.name) || f.type.startsWith("image/")) ??
+      list[0];
     if (firstReadable) {
       void inspectPoFile(firstReadable);
     }
@@ -133,7 +133,6 @@ export function FinalizeAcceptDialog({
     const missing: string[] = [];
     if (!customerReference.trim()) missing.push("Customer Reference / RFQ");
     if (!requestedShipDate.trim()) missing.push("Requested Ship Date");
-    if (!confirmedShipDate.trim()) missing.push("Confirmed Ship Date");
     if (missing.length > 0) {
       setStepError(
         `${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required before continuing.`,
@@ -324,7 +323,7 @@ export function FinalizeAcceptDialog({
                 {parsingPo && (
                   <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                     <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
-                    Reading attached PO for PO number and Delivery Address…
+                    Reading attached PO for PO number and Delivery Address (a scan or picture can take a few seconds)…
                   </p>
                 )}
                 {!parsingPo && poParseInfo?.result.poNumber && (
@@ -355,24 +354,6 @@ export function FinalizeAcceptDialog({
                   value={requestedShipDate}
                   onChange={(e) => {
                     setRequestedShipDate(e.target.value);
-                    if (stepError) setStepError(null);
-                  }}
-                  className="w-full rounded-sm border border-input bg-background px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive"
-                />
-              </div>
-              <div>
-                <label htmlFor="finalize-confirmed-ship-date" className="mb-1 block text-xs font-medium text-foreground">
-                  Confirmed Ship Date <span className="text-destructive">*</span>
-                </label>
-                <input
-                  id="finalize-confirmed-ship-date"
-                  data-testid="input-finalize-confirmed-ship-date"
-                  type="date"
-                  required
-                  aria-invalid={fieldsTouched && !confirmedShipDate.trim()}
-                  value={confirmedShipDate}
-                  onChange={(e) => {
-                    setConfirmedShipDate(e.target.value);
                     if (stepError) setStepError(null);
                   }}
                   className="w-full rounded-sm border border-input bg-background px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive"
@@ -532,10 +513,6 @@ export function FinalizeAcceptDialog({
                 <span>·</span>
                 <span>
                   <strong className="text-foreground">Requested Ship Date:</strong> {requestedShipDate}
-                </span>
-                <span>·</span>
-                <span>
-                  <strong className="text-foreground">Confirmed Ship Date:</strong> {confirmedShipDate}
                 </span>
                 <span>·</span>
                 <span>Status will change to <strong className="text-emerald-700">Accepted</strong></span>

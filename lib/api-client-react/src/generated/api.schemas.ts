@@ -115,6 +115,7 @@ export type PartPlacementInputStep = typeof PartPlacementInputStep[keyof typeof 
 export const PartPlacementInputStep = {
   machine: 'machine',
   notcher: 'notcher',
+  'hardness-force-range': 'hardness-force-range',
   tooling: 'tooling',
   'software-license': 'software-license',
   'software-libraries': 'software-libraries',
@@ -153,6 +154,13 @@ export const PartPlacementInputStep = {
   'tooling-sl-series': 'tooling-sl-series',
   'tooling-st-series': 'tooling-st-series',
   'tooling-only-sc2': 'tooling-only-sc2',
+  'tooling-hardness-accessory': 'tooling-hardness-accessory',
+  'tooling-hardness-blocks': 'tooling-hardness-blocks',
+  'tooling-hardness-indenters': 'tooling-hardness-indenters',
+  'tooling-hardness-packing': 'tooling-hardness-packing',
+  'tooling-hardness-software': 'tooling-hardness-software',
+  'tooling-hardness-table': 'tooling-hardness-table',
+  'tooling-hardness-verification': 'tooling-hardness-verification',
 } as const;
 
 export interface PartPlacementInput {
@@ -460,6 +468,14 @@ classification?: string;
  */
 toolingGroup?: ListPartsToolingGroup;
 /**
+ * Hardness machine subclass (Rockwell, Brinell, Vickers/Knoop, Universal)
+ */
+hardnessSubclass?: ListPartsHardnessSubclass;
+/**
+ * Hardness Tooling/Accessories SC2 option from the supplied workbook
+ */
+hardnessToolingOption?: ListPartsHardnessToolingOption;
+/**
  * SC2 sub-class within a model-based or Tooling/Accessories Only tooling group
  */
 toolingSc2?: string;
@@ -500,6 +516,32 @@ export const ListPartsToolingGroup = {
   'sl-series': 'sl-series',
   'st-series': 'st-series',
   'tooling-only-sc2': 'tooling-only-sc2',
+  'hardness-machine': 'hardness-machine',
+  'hardness-force-range': 'hardness-force-range',
+  'hardness-tooling': 'hardness-tooling',
+} as const;
+
+export type ListPartsHardnessSubclass = typeof ListPartsHardnessSubclass[keyof typeof ListPartsHardnessSubclass];
+
+
+export const ListPartsHardnessSubclass = {
+  Rockwell: 'Rockwell',
+  Brinell: 'Brinell',
+  'Vickers/Knoop': 'Vickers/Knoop',
+  Universal: 'Universal',
+} as const;
+
+export type ListPartsHardnessToolingOption = typeof ListPartsHardnessToolingOption[keyof typeof ListPartsHardnessToolingOption];
+
+
+export const ListPartsHardnessToolingOption = {
+  accessory: 'accessory',
+  blocks: 'blocks',
+  indenters: 'indenters',
+  packing: 'packing',
+  software: 'software',
+  table: 'table',
+  verification: 'verification',
 } as const;
 
 export type ListPartsPlasticToolingOption = typeof ListPartsPlasticToolingOption[keyof typeof ListPartsPlasticToolingOption];

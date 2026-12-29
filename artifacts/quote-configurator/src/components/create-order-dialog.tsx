@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, CircleAlert, FileText, Loader2, PackageCheck, RefreshCw, XCircle } from "lucide-react";
-import { attachEtoSummaries, etoSummaryMessage } from "@/lib/eto-request";
+import { attachEtoSummaries, etoLineSyncMessage, etoSummaryMessage, syncEtoLines, type EtoSummaryResult } from "@/lib/eto-request";
 import {
   getProposal, missingShippingAddressFields, ProposalValidationError, updateProposal,
   type ProposalDetail, type ShippingAddress,
@@ -230,11 +230,21 @@ export function CreateOrderDialog({
       await updateProposal(proposal.id, fields);
       // The ETO Request summaries are attached (or refreshed) first, so they go to the sales order with the
       // other attachments. A problem here never stops the order; it is shown in the next step.
-      const eto = await attachEtoSummaries(proposal.id).catch((err: unknown) => ({
-        configured: true, attached: [], skipped: [], error: err instanceof Error ? err.message : "ETO summaries could not be attached.",
-      }));
-      setEtoNotice(etoSummaryMessage(eto));
-      const status = await getFoOrderStatus(proposal.id);
+      // ETO lines first take ART's final price, lead time and description (an Accepted proposal too), so the
+      // checks below see them. Then the summaries and the F&O checks run at the same time.
+      const lines = await syncEtoLines(proposal.id).catch(() => null);
+      const [eto, status] = await Promise.all([
+        attachEtoSummaries(proposal.id, { syncLines: false }).catch((err: unknown): EtoSummaryResult => ({
+          configured: true, attached: [], skipped: [], error: err instanceof Error ? err.message : "ETO summaries could not be attached.",
+        })),
+        getFoOrderStatus(proposal.id),
+      ]);
+      setEtoNotice([lines ? etoLineSyncMessage(lines) : null, etoSummaryMessage(eto)].filter(Boolean).join(" · ") || null);
+      // A summary attached just now is not in this preview yet: refresh the preview in the background.
+      const newFiles = eto.attached.filter((a) => !a.unchanged).map((a) => a.fileName);
+      if (status.configured && newFiles.some((f) => !(status.preview?.files ?? []).some((x) => x.fileName === f))) {
+        void getFoOrderStatus(proposal.id).then((fresh) => { setFoStatus(fresh); setFoChecks(fresh.checks); }).catch(() => undefined);
+      }
       if (!status.configured) {
         // No F&O connection set up yet: mark Ordered as before.
         const updated = await updateProposal(proposal.id, { ...fields, status: "ordered" });

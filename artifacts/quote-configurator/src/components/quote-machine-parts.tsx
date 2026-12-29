@@ -12,6 +12,7 @@ import { machinePartFilters } from "@/lib/machine-classifications";
 import { MACHINE_PAGE_SIZE as PAGE_SIZE } from "@/lib/quote-line-source";
 import type { ImpactFamily } from "@/lib/plas-impac";
 import { listNotcherParts } from "@/lib/quote-notcher-parts";
+import { HARDNESS_SYSTEM, isHardnessSubclass } from "@/lib/quote-hardness";
 
 export function QuoteMachineParts({ classification, classification3, quoteTypeId, priceListId, quoteItems, onAdd, systemNumber, impactFamily, onAdded, notchersOnly = false }: {
   classification: string;
@@ -33,11 +34,17 @@ export function QuoteMachineParts({ classification, classification3, quoteTypeId
   const [page, setPage] = useState(sourcePage);
   const focusRow = useRef<HTMLTableRowElement>(null);
   const [activePart, setActivePart] = useState<PartSummary | null>(null);
-  const machines = useListParts({
-    columnFilters: JSON.stringify(machinePartFilters(classification, classification3)),
-    page,
-    pageSize: PAGE_SIZE,
-  }, { query: { enabled: !notchersOnly } });
+  const hardnessSubclass = classification === HARDNESS_SYSTEM && isHardnessSubclass(classification3) ? classification3 : undefined;
+  const machines = useListParts(
+    hardnessSubclass
+      ? { toolingGroup: "hardness-machine", hardnessSubclass, page, pageSize: PAGE_SIZE }
+      : {
+          columnFilters: JSON.stringify(machinePartFilters(classification, classification3)),
+          page,
+          pageSize: PAGE_SIZE,
+        },
+    { query: { enabled: !notchersOnly } },
+  );
   const notchers = useQuery({
     queryKey: ["quote-notcher-parts"], enabled: notchersOnly, staleTime: 60_000,
     queryFn: ({ signal }) => listNotcherParts(signal),
@@ -78,7 +85,7 @@ export function QuoteMachineParts({ classification, classification3, quoteTypeId
             <table className="w-full text-sm text-left">
               <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="px-4 py-3 w-36 font-semibold whitespace-nowrap">Item Number</th>
+                  <th scope="col" className="px-4 py-3 min-w-[12rem] w-48 font-semibold whitespace-nowrap">Item Number</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Description</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Price</th>
                   <th scope="col" className="px-4 py-3 font-semibold"><span className="sr-only">Configurations</span></th>

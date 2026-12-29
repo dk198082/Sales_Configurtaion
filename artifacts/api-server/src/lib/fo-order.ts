@@ -22,7 +22,7 @@ export const FO_ENTITIES = {
   contactPersons: "ContactPersons",
 } as const;
 
-type Region = "unitedStates" | "southAmerica" | "europeAsia" | "china";
+export type Region = "unitedStates" | "southAmerica" | "europeAsia" | "china";
 const PRICE_LIST_REGION: Record<string, Region> = { us: "unitedStates", sa: "southAmerica", "eu-asia": "europeAsia", cn: "china" };
 
 export type FoProposalItem = {
@@ -102,6 +102,8 @@ export type FoLookups = {
   chargeCodes: Record<string, { code: string; description?: string }>;
   /** FO_REPAIR_LEVEL (TOLevel1..TOLevel5), optional. */
   repairLevel: string | null;
+  /** FO_SALES_TYPE: the F&O order type (SalesType). Default "Journal"; "Sales" makes a normal sales order. */
+  salesType?: string | null;
   /** The proposal's attachments; inBlob false = still in the old Replit storage (cannot be sent). */
   attachments: { id: number; fileName: string; sizeBytes: number; inBlob: boolean }[];
   /** FO_ATTACHMENT_TYPE (default "SO File") and FO_ATTACHMENT_RESTRICTION (default Internal). */
@@ -145,7 +147,7 @@ export function foDate(value: unknown): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00Z` : null;
 }
 
-function currencyOf(item: FoProposalItem, region: Region): string {
+export function currencyOf(item: FoProposalItem, region: Region): string {
   if (region === "china") return "CNY";
   if (region === "europeAsia") return item.prices.europeAsiaCurrency || "USD";
   return "USD";
@@ -176,14 +178,12 @@ export function machineTypeOf(p: Pick<FoProposal, "quoteType" | "systemCount" | 
 }
 
 const isEto = (i: FoProposalItem) => i.source?.kind === "eto" || /^ETO-[1-6]$/i.test(i.itemNumber);
-const ITEM_LIKE = /^[A-Za-z0-9][A-Za-z0-9._\-/]{2,39}$/;
 
 /** Item numbers to look up in F&O released products for one line, in order of preference. */
 export function itemCandidates(item: FoProposalItem): string[] {
-  if (!isEto(item)) return [item.itemNumber.trim()];
-  const words = item.description.split(/[\s,;:()[\]]+/).filter((w) => ITEM_LIKE.test(w) && /\d/.test(w));
-  const eto = [item.etoRequestNumber, item.displayItemNumber].map((v) => str(v)).filter((v) => /^ETO-\d+$/i.test(v));
-  return [...new Set([...words, ...eto])];
+  // Every line, ETO lines included, uses the Item Number on the proposal line (an ETO line: ETO-1 … ETO-6, never
+  // the ETO request number such as ETO-0010, which stays on the line only as its document number).
+  return [item.itemNumber.trim()].filter(Boolean);
 }
 
 /** Lines that go to F&O (Optional lines never do), split into charges and order lines. */
@@ -349,7 +349,9 @@ export function buildFoPlan(p: FoProposal, lk: FoLookups): FoPlan {
   check("delivery-contact", missingContact.length === 0, "Delivery contact name, email and phone are filled",
     `Empty, so not sent to F&O: ${missingContact.join(", ")}. Fill them on the proposal's contact.`, "warning");
   check("requested-date", Boolean(foDate(d.requestedShipDate)), "Requested Ship Date is set", "Set it in Finalize & Accept or on the proposal.");
-  check("confirmed-date", Boolean(foDate(d.confirmedShipDate)), "Confirmed Ship Date is set", "Set it in Finalize & Accept or on the proposal.");
+  // Optional since 24 Dec 2026 (no longer asked at Finalize & Accept): when empty, F&O's confirmed dates stay empty.
+  check("confirmed-date", Boolean(foDate(d.confirmedShipDate)), "Confirmed Ship Date is set",
+    "Not set, so ConfirmedShippingDate and ConfirmedReceiptDate stay empty in F&O (enter it on the proposal's Header if needed).", "warning");
   check("customer-reference", Boolean(str(d.customerReference)), "Customer Reference / RFQ (customer PO) is set",
     "PurchOrderFormNum will be empty in F&O.", "warning");
   check("sales-group", Boolean(str(d.salesGroup)), "Sales Group is set", "The order will have no commission sales group.", "warning");
@@ -381,7 +383,7 @@ export function buildFoPlan(p: FoProposal, lk: FoLookups): FoPlan {
       resolved.set(item, hit);
       if (!hit) {
         const tried = itemCandidates(item);
-        missing.push(`${item.displayItemNumber || item.itemNumber}${isEto(item) ? ` (looked for ${tried.length ? tried.join(", ") : "an item number in the description or an ETO number"})` : ""}`);
+        missing.push(`${item.displayItemNumber || item.itemNumber}${isEto(item) ? ` (ETO line: item ${tried.join(", ") || item.itemNumber} must be a released product)` : ""}`);
       }
     }
     check("items-released", missing.length === 0, `Every item is released in F&O for ${dataAreaId ?? "the company"}`,
@@ -431,6 +433,9 @@ export function buildFoPlan(p: FoProposal, lk: FoLookups): FoPlan {
   put(header, "TOMachineType", machineTypeOf(p));
   header.CFSShopifyFlitsDiscount = 0;
   header.InReview = "Yes";
+  // Order type: Journal by default (FO_SALES_TYPE), so F&O does not reserve stock or plan until it is changed to a
+  // sales order there. Undefined (older callers) also means Journal.
+  put(header, "SalesType", lk.salesType === undefined ? "Journal" : lk.salesType);
   header.TORMAPriority = "StandardPriority";
 
   // ── Notes ────────────────────────────────────────────────────────────────

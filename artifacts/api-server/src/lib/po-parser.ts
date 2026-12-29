@@ -1,10 +1,4 @@
-import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { promisify } from "node:util";
-
-const execFileAsync = promisify(execFile);
+import { extractPoText } from "./po-text";
 
 export type ProposalShippingSnapshot = {
   street1?: string | null;
@@ -27,6 +21,8 @@ export type PoAddressCheckResult = {
 
 export type PoParseResult = {
   readable: boolean;
+  /** How the text was read: pdf.js, pdftotext, ocr (scanned PDF), ocr (picture), document xml, text, … */
+  method?: string;
   poNumber: string | null;
   poDeliveryAddress: string | null;
   addressCheck: PoAddressCheckResult;
@@ -340,65 +336,13 @@ export function comparePoDeliveryAddress(
   };
 }
 
+/** The PO's text, from any format (see po-text.ts). Kept for older callers; null when nothing could be read. */
 export async function extractTextFromPoBuffer(
   buffer: Buffer,
   fileName: string,
   contentType: string,
 ): Promise<string | null> {
-  const lowerName = fileName.toLowerCase();
-  const lowerMime = (contentType || "").toLowerCase();
-
-  if (lowerMime.startsWith("text/") || /\.(txt|csv|tsv|eml|xml|json)$/i.test(lowerName)) {
-    return buffer.toString("utf8");
-  }
-
-  if (lowerMime === "application/pdf" || lowerName.endsWith(".pdf")) {
-    const dir = await mkdtemp(join(tmpdir(), "po-parse-"));
-    const pdfPath = join(dir, "po.pdf");
-    try {
-      await writeFile(pdfPath, buffer);
-      const { stdout } = await execFileAsync("pdftotext", ["-layout", pdfPath, "-"], {
-        maxBuffer: 10 * 1024 * 1024,
-        timeout: 15_000,
-      });
-      return stdout;
-    } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => {});
-    }
-  }
-
-  if (
-    lowerName.endsWith(".docx") ||
-    lowerMime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-  ) {
-    const dir = await mkdtemp(join(tmpdir(), "po-docx-"));
-    const docxPath = join(dir, "po.docx");
-    try {
-      await writeFile(docxPath, buffer);
-      const pyScript = `
-import sys, zipfile, xml.etree.ElementTree as ET
-with zipfile.ZipFile(sys.argv[1]) as z:
-    xml_data = z.read("word/document.xml")
-root = ET.fromstring(xml_data)
-ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-lines = []
-for p in root.findall(".//w:p", ns):
-    texts = [t.text for t in p.findall(".//w:t", ns) if t.text]
-    if texts:
-        lines.append("".join(texts))
-print("\\n".join(lines))
-`;
-      const { stdout } = await execFileAsync("python3", ["-c", pyScript, docxPath], {
-        maxBuffer: 10 * 1024 * 1024,
-        timeout: 15_000,
-      });
-      return stdout;
-    } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => {});
-    }
-  }
-
-  return null;
+  return (await extractPoText(buffer, fileName, contentType)).text;
 }
 
 export async function parsePoDocument(params: {
@@ -409,8 +353,11 @@ export async function parsePoDocument(params: {
 }): Promise<PoParseResult> {
   const proposalSummary = formatProposalShippingSummary(params.proposalShipping);
   let extractedText: string | null = null;
+  let method = "";
   try {
-    extractedText = await extractTextFromPoBuffer(params.buffer, params.fileName, params.contentType);
+    const read = await extractPoText(params.buffer, params.fileName, params.contentType);
+    extractedText = read.text;
+    method = read.method;
   } catch {
     extractedText = null;
   }
@@ -420,8 +367,9 @@ export async function parsePoDocument(params: {
       readable: false,
       poNumber: null,
       poDeliveryAddress: null,
+      method,
       reason:
-        "Could not extract selectable text from this file (it may be a scanned image or unsupported format). Please enter the PO number and verify the Shipping Address manually.",
+        "No text could be read from this file, even with text recognition (the picture may be too faint, handwritten or password protected). Please enter the PO number and verify the Shipping Address manually.",
       addressCheck: {
         status: "unreadable",
         mismatchedFields: [],
@@ -443,6 +391,7 @@ export async function parsePoDocument(params: {
 
   return {
     readable: true,
+    method,
     poNumber,
     poDeliveryAddress,
     addressCheck,

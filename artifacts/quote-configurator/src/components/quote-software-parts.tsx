@@ -28,7 +28,7 @@ export function QuoteCatalogParts({ id, label, priceListId, onChoose, filters = 
   priceListId: PriceListId;
   onChoose: (part: PartSummary) => void;
   filters?: Record<string, string>;
-  query?: Pick<ListPartsParams, "toolingGroup" | "toolingSc2" | "toolingPage" | "category" | "plasticToolingOption" | "computerSystemStage">;
+  query?: Pick<ListPartsParams, "toolingGroup" | "toolingSc2" | "toolingPage" | "category" | "plasticToolingOption" | "hardnessSubclass" | "hardnessToolingOption" | "computerSystemStage">;
   numericOrder?: boolean;
   itemOrder?: readonly string[];
   onlyOrderedItems?: boolean;
@@ -82,7 +82,7 @@ export function QuoteCatalogParts({ id, label, priceListId, onChoose, filters = 
             <table className="w-full text-left text-sm">
               <thead className="bg-muted/50 text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="px-4 py-3 font-semibold">Item Number</th>
+                  <th scope="col" className="px-4 py-3 min-w-[12rem] w-48 font-semibold whitespace-nowrap">Item Number</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Description</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Price</th>
                   <th scope="col" className="px-4 py-3 font-semibold"><span className="sr-only">Configurations</span></th>

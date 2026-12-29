@@ -22,7 +22,7 @@ export function QuotePartConfigurations({ itemNumber, priceListId, quoteItems = 
     </tr></thead>
     <tbody>{part.data.configurations.map((configuration) => <tr key={configuration.code}
       data-testid={`review-config-${itemNumber}-${configuration.code}`} className="border-t border-border/60">
-      <td className="px-4 py-3 align-top font-medium">{configuration.code}</td>
+      <td className="px-4 py-3 align-top font-medium whitespace-nowrap">{configuration.code}</td>
       <td className="px-4 py-3 align-top whitespace-pre-line break-words">
         {configuration.name || "—"}
         <QuotePartQuantityStatus items={quoteItems} itemNumber={itemNumber} configurationCode={configuration.code} />
@@ -47,7 +47,7 @@ export function QuoteManualPartRow({ part, priceListId, onAdd, quoteItems = [], 
   return <>
     <tr ref={rowRef} tabIndex={focused ? -1 : undefined} data-testid={`${variant}-part-${part.itemNumber}`}
       className={`border-t border-border hover:bg-muted/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${focused ? "bg-primary/5" : ""}`}>
-      <td className="px-3 py-3 font-semibold">{part.itemNumber}</td>
+      <td className="px-3 py-3 min-w-[12rem] font-semibold whitespace-nowrap">{part.itemNumber}</td>
       <td className="px-3 py-3">
         {part.description}
         <QuotePartQuantityStatus items={quoteItems} itemNumber={part.itemNumber} />

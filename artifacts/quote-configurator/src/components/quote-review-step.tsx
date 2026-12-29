@@ -5,6 +5,7 @@ import { useQuoteDraft } from "@/hooks/quote-draft-context";
 import { isTemplateQuote } from "@/lib/quote-flow";
 import type { PriceListId } from "@/lib/quote-items";
 import { readActiveDraftDetails } from "@/lib/proposal-draft-session";
+import { isAgentSellingEntity } from "@/lib/proposal-email-helpers";
 import { QuoteStepLayout } from "@/components/quote-step-layout";
 import { QuoteReviewEditor } from "@/components/quote-review-editor";
 import { QuoteSaveTemplate } from "@/components/quote-save-template";
@@ -27,11 +28,17 @@ export function QuoteReviewStep({ priceList, priceListId, storageError, step, ba
   const [addLineOpen, setAddLineOpen] = useState(!!focusItem);
   const [agencySheetOpen, setAgencySheetOpen] = useState(false);
   const [proposalNumber, setProposalNumber] = useState(() => readActiveDraftDetails(priceListId).quoteNumber.trim());
+  // Order Agency Sheet only when the opportunity's Selling Entity is Agent.
+  const [isAgent, setIsAgent] = useState(() => isAgentSellingEntity(readActiveDraftDetails(priceListId).sellingEntity));
   useEffect(() => {
     if (focusItem) setAddLineOpen(true);
   }, [focusItem]);
   useEffect(() => {
-    const syncNumber = () => setProposalNumber(readActiveDraftDetails(priceListId).quoteNumber.trim());
+    const syncNumber = () => {
+      const draft = readActiveDraftDetails(priceListId);
+      setProposalNumber(draft.quoteNumber.trim());
+      setIsAgent(isAgentSellingEntity(draft.sellingEntity));
+    };
     syncNumber();
     window.addEventListener("storage", syncNumber);
     window.addEventListener("to-quote:document-updated", syncNumber);
@@ -63,7 +70,7 @@ export function QuoteReviewStep({ priceList, priceListId, storageError, step, ba
           <QuoteSaveTemplate items={quote.items} mode="button" />
           {!isTemplateQuote(flow) && (
             <>
-              <button
+              {isAgent && <button
                 type="button"
                 disabled={!quote.items.length}
                 onClick={() => setAgencySheetOpen(true)}
@@ -71,7 +78,7 @@ export function QuoteReviewStep({ priceList, priceListId, storageError, step, ba
                 className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-sm border border-border bg-card px-4 text-sm font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <FileSpreadsheet aria-hidden="true" className="h-4 w-4" /> Order Agency Sheet
-              </button>
+              </button>}
               <QuoteDocumentGenerator items={quote.items} layout={quote.reviewLayout} priceListId={priceListId} priceListLabel={priceList} quoteType={quoteType} />
             </>
           )}
@@ -86,7 +93,7 @@ export function QuoteReviewStep({ priceList, priceListId, storageError, step, ba
       {isTemplateQuote(flow) && (
         <p data-testid="status-template-flow-end" className="mt-6 text-sm text-muted-foreground">Use Save as Template at the top right to save this template to Template Proposals.</p>
       )}
-      {agencySheetOpen && (
+      {isAgent && agencySheetOpen && (
         <OrderAgencySheetViewer
           open={agencySheetOpen}
           onClose={() => setAgencySheetOpen(false)}

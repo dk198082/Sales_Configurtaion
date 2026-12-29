@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ListPartsComputerSystemStage } from './listPartsComputerSystemStage';
+import type { ListPartsHardnessSubclass } from './listPartsHardnessSubclass';
+import type { ListPartsHardnessToolingOption } from './listPartsHardnessToolingOption';
 import type { ListPartsPlasticToolingOption } from './listPartsPlasticToolingOption';
 import type { ListPartsToolingGroup } from './listPartsToolingGroup';
 import type { ListPartsToolingPage } from './listPartsToolingPage';
@@ -32,6 +34,14 @@ classification?: string;
  * Restrict parts to a supported Tooling/Accessories selection group
  */
 toolingGroup?: ListPartsToolingGroup;
+/**
+ * Hardness machine subclass (Rockwell, Brinell, Vickers/Knoop, Universal)
+ */
+hardnessSubclass?: ListPartsHardnessSubclass;
+/**
+ * Hardness Tooling/Accessories SC2 option from the supplied workbook
+ */
+hardnessToolingOption?: ListPartsHardnessToolingOption;
 /**
  * SC2 sub-class within a model-based or Tooling/Accessories Only tooling group
  */

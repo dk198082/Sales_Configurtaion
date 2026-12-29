@@ -11,10 +11,10 @@ import { PRICE_LIST_REGION } from "@/lib/quote-items";
 import { buildOrderAgencySheet } from "@/lib/order-agency-sheet";
 import { fetchAgencySheetRates } from "@/lib/sales-groups-api";
 import {
-  acceptedProposalPdfFileName,
   generateOrderAgencySheetPdfFile,
   generateProposalPdfFile,
   orderAgencySheetPdfFileName,
+  proposalPdfFileName,
 } from "@/lib/quote-document-pdf";
 import { isAgentSellingEntity, resolveDefaultRecipientEmail } from "@/lib/proposal-email-helpers";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -233,9 +233,7 @@ export function SendProposalEmailDialog({
   const isFinalized = proposal.status === "accepted";
   const canAttachAgencySheet = isAgent && isFinalized;
 
-  const proposalReportFileName = isFinalized
-    ? acceptedProposalPdfFileName(proposal.proposalNumber, proposal.revisionId)
-    : `${proposal.proposalNumber}-Rev${proposal.revisionId}.pdf`;
+  const proposalReportFileName = proposalPdfFileName(proposal.proposalNumber, proposal.revisionId, isFinalized);
   const agencySheetFileName = orderAgencySheetPdfFileName(proposal.proposalNumber, proposal.revisionId);
 
   const resolvedRecipient = useMemo(

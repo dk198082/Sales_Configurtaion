@@ -29,7 +29,7 @@ export function OpportunityPickerDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [, navigate] = useLocation();
-  const { user, isAdmin } = useWorkingAs();
+  const { user, canSeeAll: isAdmin } = useWorkingAs();
   const salesOwner = !isAdmin && user ? user.name.trim() : "";
   const canLoad = isAdmin || Boolean(salesOwner);
   const [search, setSearch] = useState("");

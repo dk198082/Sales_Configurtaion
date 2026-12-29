@@ -1,8 +1,8 @@
 # Tinius Olsen Sales Configurator — Technical Documentation
 
-*Last updated: December 22, 2026*
+*Last updated: December 23, 2026*
 
-**Document Scope:** Complete technical reference covering system architecture, Microsoft Entra ID authentication & authorization, Azure Blob Storage, a complete catalog of all operational database tables and external CRM/D365FO views with their full column lists, detailed form-by-form field inventories with exact table/view column mappings, end-to-end functional flows (Agent/Distributor commission pricing, Agent Software Package popup, Customer/AX-mapped address locking, Requested/Confirmed Ship Dates, Order Agency Sheet, ETO integration, Proposal Email delivery, and Bank/LC report pages), and the complete REST API surface.
+**Document Scope:** Complete technical reference covering system architecture, Microsoft Entra ID authentication & authorization, Azure Blob Storage, a complete catalog of all operational database tables and external CRM/D365FO views with their full column lists, detailed form-by-form field inventories with exact table/view column mappings, end-to-end functional flows (Agent/Distributor commission pricing, Agent Software Package popup, Customer/AX-mapped address & commercial term locking, PO parsing & Delivery Address verification, ETO Summary PDF attachment, live `crm.contact` F&O validation, Ordered/F&O Sales Order permanent read-only lock, Order Agency Sheet, Proposal Email delivery with Sent Email Preview, and Bank/LC report pages), and the complete REST API surface.
 
 ---
 
@@ -310,27 +310,30 @@ Read-only CRM Account lookup used for contacts, primary address fallback, and Se
 | `address1_line1`, `address1_line2`, `address1_line3`, `address1_city`, `address1_stateorprovince`, `address1_postalcode`, `address1_country` | Primary account address fallback when no matching Invoice address exists |
 
 #### 8. `crm.contact` (Table)
-Read-only active CRM contacts linked to an account (`parentcustomerid = accountid AND statecode = 0`).
+Read-only active CRM contacts linked to an account (`parentcustomerid = accountid AND statecode = 0`). Also queried live by `orderContact()` in `fo-lookups.ts` during Dynamics 365 F&O pre-flight checks.
 
 | Column | Purpose |
 |---|---|
-| `contactid` | Contact UUID |
-| `parentcustomerid` | Linked Account UUID |
+| `contactid` | Contact UUID (saved as `details_json.contactId` when picked in `ContactLookupCombobox`) |
+| `parentcustomerid` | Linked Account UUID (verified against proposal's customer account during F&O check) |
 | `statecode` | Filtered to `0` (active) |
-| `fullname` | Contact Name (`contactName`) |
+| `is_deleted` | Verified not `true` during F&O order contact check |
+| `fullname` / `firstname` / `lastname` | Contact Name (`contactName`) |
 | `emailaddress1` | Contact Email (`contactEmail`) |
 | `mobilephone` | Contact Mobile Phone (`contactPhone` primary) |
 | `telephone1` | Secondary phone |
+| `cf_mappedtoax` | Boolean Mapped to F&O status (`Mapped to FO - True / False` shown in contact lookup; must be `True` for F&O order) |
+| `cf_contactnumberus` / `uk` / `in` / `cn` | Company-specific F&O Contact Person ID (`ContactPersonId`, selected by order `dataAreaId`) |
 
 #### 9. `crm.vw_account_customeraddress` (View)
-Read-only Billing (`Invoice`) and Shipping (`Delivery`, `Alternate Delivery`, `Third Party Shipping Address`) addresses linked to a CRM account (`parentid = accountid`).
+Read-only Billing (`Invoice`) and Shipping (`Delivery`, `Alternate Delivery`) addresses linked to a CRM account (`parentid = accountid`). (`Third Party Shipping Address` is excluded from UI dropdowns.)
 
 | Column | Purpose |
 |---|---|
 | `customeraddressid` | Address UUID (`id`) |
 | `parentid` | Account UUID |
 | `addressnumber` | Sequence number (`addressNumber`) |
-| `addresstypecode_label` | Address type: `Invoice`, `Delivery`, `Alternate Delivery`, `Third Party Shipping Address` |
+| `addresstypecode_label` | Address type: `Invoice` (Billing), `Delivery` / `Alternate Delivery` (Shipping) |
 | `name` | Address name (`addressName`) |
 | `line1`, `line2`, `line3` | Street lines 1–3 (`street1..3`) |
 | `city` | City (`city`) |
@@ -350,7 +353,7 @@ Used by `GET /api/eto/requests/mine` to show ETO requests submitted by the signe
 
 ### 2.3 Key JSON Payload Contracts (Inside `d365fo.proposals`)
 
-- **`details_json` (`QuoteDocumentDetails`)**: Stores `quoteNumber`, `quoteDate`, `validUntil`, `customerCompany`, `customerProspect` (`Customer` | `Prospect`), `accountNumber`, `salesGroup`, `sellingEntity`, `companyCode`, `contactName`, `contactEmail`, `contactPhone`, `billToAddress`, structured `addressStreet1..3` / `addressCity` / `addressState` / `addressPostalCode` / `addressCountry`, `billingLocationId`, `billingMappedToAx`, `shippingLocationId`, `shippingMappedToAx`, `shipMethod`, `deliveryTerms`, `namedPlace`, `paymentTerms`, `paymentMethod`, **`requestedShipDate`**, **`confirmedShipDate`**, `warrantyPeriod`, `warrantyTerms`, `bankDocument`, `letterOfCredit`, `shippingDocuments`, `leadTime`, `endUser`, `preparedBy`, `preparedByEmail`, `notes`, `paperSize` (`letter` | `a4`), `showDiscounts`, `showNetOnly`, `printConfigline`, `includeOptional`, `includeImages`, `includeCommercialText`, `opportunityId`, `opportunityTopic`, `sentFrom`, `sentTo`, `sentDate`, and `sentAt`.
+- **`details_json` (`QuoteDocumentDetails`)**: Stores `quoteNumber`, `quoteDate`, `validUntil`, `customerCompany`, `customerProspect` (`Customer` | `Prospect`), `accountNumber`, `salesGroup`, `sellingEntity`, `companyCode`, `contactId`, `contactName`, `contactEmail`, `contactPhone`, `billToAddress`, structured `addressStreet1..3` / `addressCity` / `addressState` / `addressPostalCode` / `addressCountry`, `billingLocationId`, `billingMappedToAx`, `shippingLocationId`, `shippingMappedToAx`, `shipMethod`, `deliveryTerms`, `namedPlace`, `paymentTerms`, `paymentMethod`, `salesPool`, **`requestedShipDate`**, **`confirmedShipDate`**, `warrantyPeriod`, `warrantyTerms`, `bankDocument`, `letterOfCredit`, `shippingDocuments`, `leadTime`, `endUser`, `preparedBy`, `preparedByEmail`, `notes`, `paperSize` (`letter` | `a4`), `showDiscounts`, `showNetOnly`, `printConfigline`, `includeOptional`, `includeImages`, `includeCommercialText`, `opportunityId`, `opportunityTopic`, `sentFrom`, `sentTo`, `sentDate`, `sentAt`, **`sentEmail`** (`{ from, to[], cc[], subject, body, attachments[], sentAt, mode }` for Sent Email Preview on revisions), and **`foSalesOrder`** (`{ salesOrderNumber, environment, dataAreaId, createdBy, createdAt }` — triggers the F&O SO badge and permanent read-only lock).
 - **`items_json` (`QuoteItem[]`)**: Each line stores `itemNumber`, `displayItemNumber` (TBC/ETO), `etoRequestNumber`, `description`, `configurationCode`, `configurationName`, `quantity`, `prices` (all 4 regional prices + EU/Asia currency), `discount` (`{ type: 'percent' | 'amount', value, currency? }`), `optional`, `horizonLibrary`, `packageDiscount`, `distributorDiscount`, `itemCommGroup`, **`agencySalesPrice`**, **`agencyCommissionDiscount`**, **`agencyFee`**, `systemNumber`, and `source` (configurator step context for **Go to selection**).
 - **`layout_json` (`QuoteReviewLayout`)**: Custom drag-and-drop line ordering and System group boundaries across Review Proposal and PDF rendering.
 
@@ -438,10 +441,10 @@ Used by `GET /api/eto/requests/mine` to show ETO requests submitted by the signe
 | Section | Fields | Source Table / View & Columns | Written To |
 |---|---|---|---|
 | **Lines Tab** | System, Item Number / Configuration, Description, Qty, Optional, Currency Totals | `d365fo.proposals.items_json`, `totals_json` | Edited via Configurator (**Resume / Edit Lines**) |
-| **Sales Order Notes** | Note ID (`sales_order_note_id`), Note Type (`notes_type`), Restrictions (`restrictions`), Details (`details`) | `crm.quote_salesordernotes` (filtered by `proposalnumberref = proposal_number`) | `crm.quote_salesordernotes` (`POST`/`DELETE`) |
-| **Attachments** | File upload (max 25 MB), File Name, Size, Uploaded By, Download/Delete | `d365fo.proposal_attachments` + Azure Blob Storage | `d365fo.proposal_attachments` + Azure Blob Storage |
-| **Revisions** | Rev #, Status, Summary, Saved By, Timestamp, View Snapshot | `d365fo.proposal_revisions` (`proposal_id`, `revision_id`, `summary`, `saved_by`, `status`, `details_json`, `items_json`) | `d365fo.proposal_revisions` (on Revise / Activate / Send Email) |
-| **Linked ETO Requests** | ETO #, Stage, Request Type, Machine Type, Custom Details | ETO App API (`/eto-requests?quoteNumber=...`) | ETO App API |
+| **Sales Order Notes** | Note ID (`sales_order_note_id`), Note Type (`notes_type`), Restrictions (`restrictions`), Details (`details`) | `crm.quote_salesordernotes` (filtered by `proposalnumberref = proposal_number`) | `crm.quote_salesordernotes` (`POST` / `PATCH` / `DELETE`; blocked when Ordered) |
+| **Attachments** | File upload (max 25 MB), File Name, Size, Uploaded By, **In-App Preview** (`?inline=1`), Download, Delete | `d365fo.proposal_attachments` + Azure Blob Storage | `d365fo.proposal_attachments` + Azure Blob Storage (Upload/Delete blocked when Ordered) |
+| **Revisions** | Rev #, Status, Summary, Saved By, Timestamp, View Snapshot PDF, **Sent Email Preview** | `d365fo.proposal_revisions` (`proposal_id`, `revision_id`, `summary`, `saved_by`, `status`, `details_json`, `items_json`) | `d365fo.proposal_revisions` (on Revise / Activate / Send Email; blocked when Ordered) |
+| **Linked ETO Requests** | ETO #, Stage, Request Type, Machine Type, Custom Details, **Attach summaries** (`ETO Summary ETO-NNNN.pdf`) | ETO App API (`/eto-requests?quoteNumber=...`) | ETO App API + `d365fo.proposal_attachments` (blocked when Ordered) |
 
 ---
 
@@ -462,7 +465,7 @@ Used by `GET /api/eto/requests/mine` to show ETO requests submitted by the signe
 
 | Page / Form | Route | Key Fields | Tables / Views Read | Tables / Stores Written |
 |---|---|---|---|---|
-| **Home Dashboard** (`home.tsx`) | `/` | KPI cards (Open Opportunities, Open Proposals, Catalog Parts, Templates), **Recent Proposals** & **Recent Drafts** (displayed above **ETO Requests**), **New Proposal** | `d365fo.proposals`, `crm.vw_open_opportunities`, `d365fo.vw_crmfopricelist_commercialtext`, `d365fo.quote_templates`, `crm.eto_requests`, `crm.eto_users`, ETO App API | None |
+| **Home Dashboard** (`home.tsx`) | `/` | 6 KPI tiles (Open Opportunities, Open Proposals, **Proposals Accepted**, **Proposal Ordered**, Price List Items, Templates), **Recent Proposals** & **Recent Drafts** (above **ETO Requests**), **New Proposal** | `d365fo.proposals`, `crm.vw_open_opportunities`, `d365fo.vw_crmfopricelist_commercialtext`, `d365fo.quote_templates`, `crm.eto_requests`, `crm.eto_users`, ETO App API | None |
 | **Proposals Grid** (`proposals.tsx`) | `/proposals` | Open / All / Archived tabs, search, per-column filters, sort, pagination, **Export to Excel** | `d365fo.proposals` | None |
 | **Opportunities Grid & Detail** (`opportunities.tsx`, `opportunity-detail.tsx`) | `/opportunities`, `/opportunities/:id` | All 29 CRM opportunity columns, filters, **Export to Excel**, Linked Proposals, **Create Proposal** | `crm.vw_open_opportunities`, `d365fo.proposals` | Browser `localStorage` draft on Create Proposal |
 | **Sales Group Grid** (`sales-groups.tsx`) | `/sales-groups` | `salesgroup`, `salesgroupname`, `commissiongroup`, `commissiongroupname`, `discount` | `d365fo.vw_quote_salesgroup_commission_details` | None |
@@ -491,13 +494,20 @@ Used by `GET /api/eto/requests/mine` to show ETO requests submitted by the signe
      - `Agency Commission = Discount Amount + Diff`
      - `Total Agency Commission = Σ Agency Commission` (per currency, excluding Optional items).
 
-### 4.2 Customer Account & AX-Mapped Address Lock Rules (`quote-customer-lock.ts`)
+### 4.2 Customer Account, AX-Mapped Address & Ordered Proposal Lock Rules
 
+**Customer Account & AX-Mapped Address Locks (`quote-customer-lock.ts`):**
 Applied identically on both **Order Details** (`/quote/order-details`) and **Proposal Detail** (`/proposals/:id`):
 - When `details.customerProspect` is `Customer`:
   - **Customer fields** (`Customer Name`, `Customer / Prospect`, `Account Number`) are non-editable (`readOnly` / `disabled`).
-  - **Contact dropdown** remains enabled so users can switch contacts on the account, while `Contact Name`, `Contact Email`, and `Contact Phone / Mobile` are `readOnly`.
-  - **Billing & Shipping Address dropdowns** remain enabled so users can pick any account address; whenever the selected or matched address has `cf_mappedtoax = true` (`Mapped to AX = Yes`), all Street 1–3, City, State/Province, Postal Code, and Country fields are `readOnly`. Selecting an address with `Mapped to AX = No` or working on a `Prospect` account leaves address fields editable.
+  - **Commercial terms** (`Payment Terms`, `Ship Method`, `Delivery Terms`) are read-only on Proposal Detail.
+  - **Searchable Contact combobox** (`ContactLookupCombobox`) remains enabled so users can switch contacts on the account (showing `Mapped to FO - True / False` from `crm.contact`), while `Contact Name`, `Contact Email`, and `Contact Phone / Mobile` are `readOnly`.
+  - **Searchable Billing & Shipping Address comboboxes** (`AddressLookupCombobox`, two-row display, excluding `Third Party Shipping Address`) remain enabled so users can pick any account address; whenever the selected or matched address has `cf_mappedtoax = true` (`Mapped to AX = Yes`), all Street 1–3, City, State/Province, Postal Code, and Country fields are `readOnly`. Selecting an address with `Mapped to AX = No` or working on a `Prospect` account leaves address fields editable.
+
+**Ordered / F&O Sales Order Permanent Read-Only Lock (`artifacts/api-server/src/lib/proposal-lock.ts`):**
+- Triggered whenever `status === "ordered"` **or** `details.foSalesOrder.salesOrderNumber` is non-empty (or `app.fo_sales_orders` holds a completed / other-environment order).
+- **Server-side enforcement (HTTP `409 Conflict`, `{ error, locked: true }`)**: Blocks `POST /api/proposals` (upsert on existing), `PATCH /api/proposals/:id`, `DELETE /api/proposals/:id`, `POST /:id/revisions`, `POST /:id/send-email`, `POST /:id/mark-sent`, `POST/PATCH/DELETE /:id/notes`, `POST /:id/parse-po`, `POST/PUT/DELETE /:id/attachments*`, `POST /:id/eto-summaries`, `POST /api/eto/requests`, and `POST /:id/fo-order`. `buildFoPlan()` also emits blocking `status` and `already-ordered` errors.
+- **UI enforcement (`proposal-detail.tsx`, `create-order-dialog.tsx`)**: Displays a teal read-only lock banner with the linked F&O SO number, locks all Header and Address inputs/selects/checkboxes/radios, and hides Create Order, Save Changes, Pull/Copy, Attachment Upload/Delete, Sales Note Add/Edit/Delete, Attach ETO Summaries, and all status-changing buttons. Read-only actions (View / Print PDF, Order Agency Sheet, Revision PDF & Sent Email Preview, Attachment Preview / Download) remain available.
 
 ### 4.3 Proposal Lifecycle, Ship Dates, Finalization & Email Rules
 
@@ -533,23 +543,21 @@ Applied identically on both **Order Details** (`/quote/order-details`) and **Pro
 - When `paymentTerms` is Letter of Credit (`LC`), `letterOfCreditFromPaymentAndUsUkIn` resolves the default LC procedure from `companyCode` (`usukin`) and adjusts currency wording to match the proposal's active currency.
 
 **Send Email Rules (`POST /api/proposals/:id/send-email` + `SendProposalEmailDialog` + `proposal-email.ts`):**
-- Available on **Draft**, **Active (`sent`)**, and **Accepted** proposals (Draft transitions to Active; Active/Accepted retain status).
-- **Live Microsoft Graph Transport**: Acquires a cached OAuth2 client-credentials token (`AZURE_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, scope `https://graph.microsoft.com/.default`, `Mail.Send` application role) and sends via `POST https://graph.microsoft.com/v1.0/users/{from}/sendMail` (`saveToSentItems: true`). When total binary attachment size exceeds 2.5 MB, automatically uses Graph Draft → inline/chunked `createUploadSession` (3.2 MB chunks) → `POST /messages/{id}/send` (cleaning up failed drafts). `EMAIL_MODE=simulated` is supported only when explicitly set for unit tests.
-- **Sender (`from`)**: Resolved server-side from `signedInUser(res).email` and shown read-only in the UI.
-- **Recipient (`to`)**: Auto-populated in priority order: (1) `details.contactEmail`, (2) matched CRM contact email, (3) `crm.account.emailaddress1`, (4) blank (editable).
-- **Attachments (`resolveProposalEmailAttachments`)**: Streams selected stored attachments from Azure Blob Storage (`downloadAttachmentStream`) and accepts base64 `generatedAttachments` (Proposal Report PDF / Order Agency Sheet PDF, Express JSON limit raised to 35 MB):
-  - `Agent` + `draft` or `sent`: **Proposal Report PDF** only.
-  - `Agent` + `accepted` (activated & finalized): **Proposal Report PDF** + **Order Agency Sheet PDF** (both checked by default).
-  - Non-`Agent` (any status): **Proposal Report PDF** only.
+- Available on **Draft** and **Active (`sent`)** proposals (removed from Accepted and Ordered proposals; Draft transitions to Active, Active retains status).
+- **Multi-Recipient Chip Inputs & Manual Files**: **To** and **CC** use full-width multi-recipient chip inputs (Enter/Tab/comma/semicolon/paste) with contact quick-pick; an **Add files** button lets users attach additional local files (up to 25 MB each).
+- **Sent Email Preview**: Full email details (`from`, `to`, `cc`, `subject`, `body`, `attachments`, `sentAt`, `mode`) are stored in `details_json.sentEmail` on both the proposal and the active revision so users can click **Email** on any sent revision to inspect the exact sent message.
+- **Live Microsoft Graph Transport**: Acquires a cached OAuth2 client-credentials token (`AZURE_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, scope `https://graph.microsoft.com/.default`, `Mail.Send` application role) and sends via `POST https://graph.microsoft.com/v1.0/users/{from}/sendMail` (`saveToSentItems: true`). When total binary attachment size exceeds 2.5 MB, automatically uses Graph Draft → inline/chunked `createUploadSession` (3.2 MB chunks) → `POST /messages/{id}/send`.
 
-**Sales Pool, Named Place & Finalize & Accept Rules:**
+**Sales Pool, Named Place, PO Parsing, ETO Summaries & Finalize & Accept Rules:**
 - **Sales Pool (`deriveSalesPool`)**: Automatically derived on every proposal save/update (`"System"` for system quotes or Software Only; `"Parts"` for Tooling/Accessories/Parts) and stored in `details.salesPool`.
-- **Named Place (`proposal-named-place.ts`)**: Auto-populated strictly from **Delivery Address** (`City, State, Postal/Zip Code` — never Billing/Customer address) on Draft → Active activation and updated live whenever the Delivery Address changes in Proposal Detail or Create Order.
-- **Finalize & Accept (`FinalizeAcceptDialog`)**: Step 1 requires **Requested Ship Date**, **Confirmed Ship Date**, and **Customer Reference / RFQ (PO Number)**. On confirmation, automatically creates a Sales Order Note (`salesOrderNoteId: "Order Shipping Documents Required"`, `notesType: "Shipping Notes"`, `restrictions: "Internal"`) listing all selected Shipping Documents (excluding `None`).
+- **Named Place (`proposal-named-place.ts`)**: Auto-populated strictly from **Delivery Address** (`City, State, Postal/Zip Code`) on Draft → Active activation and updated live whenever the Delivery Address changes.
+- **PO Parsing & Delivery Address Verification (`POST /api/proposals/:id/parse-po`, `lib/po-parser.ts`)**: In Finalize & Accept Step 1, uploading a Customer PO PDF/text file automatically extracts the PO Number (pre-filling Customer Reference / RFQ) and compares the PO ship-to address against the proposal's Delivery Address, surfacing a Delivery Address mismatch warning popup if they differ.
+- **ETO Summary PDFs (`POST /api/proposals/:id/eto-summaries`, `lib/eto-summary.ts`)**: Automatically generates and attaches `"ETO Summary ETO-NNNN.pdf"` (Sales view) for all ETO requests linked to the proposal number or ETO lines after Finalize & Accept and before Create Order checks.
+- **Order Agency Sheet Visibility**: Shown on Proposal Detail only when the linked Opportunity's **Selling Entity** is `Agent` (`isAgentSellingEntity`).
 
 ### 4.4 Dynamics 365 F&O Direct Sales Order Integration (`fo-client.ts`, `fo-lookups.ts`, `fo-order.ts`, `routes/fo-orders.ts`)
 
-- **Pre-Flight Readiness Checks (`GET /api/proposals/:id/fo-order`)**: Queries `crm.vw_proposal_opportunities` (additional support, `cf_mappedtoax`, `contact_ax_status`, `cf_contactnumber`, company customer group), `d365fo.vw_sales_users` (personnel number), F&O `CustomersV3` (verifies customer exists in `dataAreaId` and falls back to `CustomerGroupId` when CRM customer group is blank), F&O `ContactPersons` (verifies `ContactPersonId` is active and belongs to the customer's `PartyNumber`; omits with warning otherwise), F&O `ReleasedProductsV2` (verifies every line item is released for the company), and checks for existing orders by `CRMQuoteNum`.
+- **Pre-Flight Readiness Checks (`GET /api/proposals/:id/fo-order`)**: Queries `crm.vw_proposal_opportunities` (additional support, customer group), **`crm.contact` live** via `orderContact()` (selected proposal `contactId` first, else opportunity's `parentcontactid`; checks `cf_mappedtoax = True`, `is_deleted`, `parentcustomerid`, and company-specific `cf_contactnumberus/uk/in/cn`), `d365fo.vw_sales_users` (personnel number), F&O `CustomersV3` (verifies customer exists in `dataAreaId` and falls back to `CustomerGroupId`), F&O `ContactPersons` (verifies `ContactPersonId` is active and belongs to the customer's `PartyNumber`), F&O `ReleasedProductsV2`, and duplicate-order check by `CRMQuoteNum`. Blocks with hard errors if the proposal is already Ordered or linked to an F&O Sales Order.
 - **Background Order Creation (`POST /api/proposals/:id/fo-order`, polled via `GET /:id/fo-order/progress`)**: Persists per-environment progress in `app.fo_sales_orders` (keyed by `proposal_id, base_url` so UAT and PROD are tracked independently) with a per-proposal lock. Creates in sequence:
   1. **Header (`SalesOrderHeadersV2`)** — `dataAreaId`, Delivery Address & `DeliveryAddressLocationId`, Ship Dates, `CRMQuoteNum`/`OrderIDCRM`/`ScribeCRMKey`, `PurchOrderFormNum`, delivery contact & verified `ContactPersonId`, `SalesOrderPoolId`, `CommissionSalesRepresentativeGroupId`, `CustGroup`, `AgencyOrder`, `ExportReason` (Named Place), `InReview: "Yes"`.
   2. **Notes (`SalesOrderHeaderDocumentAttachments`, `SO Note`)** — from `crm.quote_salesordernotes`.
@@ -578,9 +586,9 @@ Applied identically on both **Order Details** (`/quote/order-details`) and **Pro
 | **Part Placements** | `GET/POST /api/parts/:itemNumber/placements`, `PUT/DELETE /api/parts/:itemNumber/placements/:placementId` | Quote Configurator Location records (Admin writes) |
 | **Opportunities** | `GET /api/opportunities`, `/export`, `/filters`, `/summary`, `/columns`, `/contacts` (includes `accountEmail`), `/addresses`, `/sales-groups`, `/prospect-terms`, `/:id` | Read-only Dynamics CRM opportunities, contacts, account email, addresses (`cf_mappedtoax`, `cf_axrecid`), and AX commercial terms |
 | **Proposals** | `GET /api/proposals`, `/export` (`?view=open\|activated\|all\|archived`), `/:id`, `POST /api/proposals`, `PATCH /api/proposals/:id`, `DELETE /api/proposals/:id` | Full Proposal CRUD (`opportunityid` persisted on create/update/revision), lifecycle transitions, Sales Pool, Named Place, Ship Dates, Excel export |
-| | `POST /api/proposals/:id/revisions`, `POST /:id/send-email`, `POST /:id/mark-sent` | Revision snapshots, live Microsoft Graph email delivery with real PDF/Blob attachments, and Draft→Active (`DRAFT-`→`P-XXXXXXXXXX`) promotion |
-| | `GET/POST /api/proposals/:id/fo-order`, `GET /api/proposals/:id/fo-order/progress` | Dynamics 365 F&O pre-flight readiness checks, background Sales Order creation (Header → Notes → Charges → Lines → SO File), and resumable progress polling |
-| | `POST/DELETE /api/proposals/:id/notes(/:noteId)` | Add or delete Sales Order Notes in `crm.quote_salesordernotes` |
-| | `POST /api/proposals/:id/attachments/upload`, `GET /:id/attachments/:attachmentId/download`, `DELETE /:id/attachments/:attachmentId` | Streaming Azure Blob Storage attachment upload, download, and deletion |
+| | `POST /api/proposals/:id/revisions`, `POST /:id/send-email`, `POST /:id/mark-sent`, `POST /:id/parse-po`, `POST /:id/eto-summaries` | Revision snapshots, live Microsoft Graph email delivery with Sent Email Preview, Draft→Active promotion, PO PDF/text parsing & Delivery Address check, and automatic ETO Summary PDF attachment (all return HTTP 409 when Ordered) |
+| | `GET/POST /api/proposals/:id/fo-order`, `GET /api/proposals/:id/fo-order/progress` | Dynamics 365 F&O pre-flight readiness checks (live `crm.contact` + F&O checks), background Sales Order creation (Header → Notes → Charges → Lines → SO File), and resumable progress polling (returns HTTP 409 once Ordered/linked) |
+| | `POST/PATCH/DELETE /api/proposals/:id/notes(/:noteId)` | Add, edit, or delete Sales Order Notes in `crm.quote_salesordernotes` (returns HTTP 409 when Ordered) |
+| | `POST /api/proposals/:id/attachments/upload-url`, `PUT /:id/attachments/upload/:uploadId`, `POST /:id/attachments`, `GET /:id/attachments/:attachmentId/download(?inline=1)`, `DELETE /:id/attachments/:attachmentId` | Streaming Azure Blob Storage attachment upload, inline preview/download, and deletion (uploads/deletes return HTTP 409 when Ordered) |
 | **Templates & Users** | `GET /api/users`, `GET/POST /api/templates`, `GET/PATCH/DELETE /api/templates/:templateId`, `PUT /api/templates/:templateId/shares` | User directory, System & User templates, sharing |
 | **Software Packages** | `GET/POST /api/software-packages`, `GET/PUT/DELETE /api/software-packages/:packageId` | Horizon software bundle definitions (Admin writes) |

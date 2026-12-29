@@ -232,6 +232,11 @@ export function QuoteReviewEditor({ priceListId }: { priceListId: PriceListId })
                 ETO Request #: <span className="font-mono font-medium text-foreground">{item.etoRequestNumber}</span>
               </p>
             )}
+            {item.leadTime?.trim() && (
+              <p className="mt-0.5 text-xs text-muted-foreground" data-testid="review-line-lead-time">
+                Lead time: <span className="font-medium text-foreground">{item.leadTime}</span>
+              </p>
+            )}
             <QuoteConfigurationEditor item={item} priceListId={priceListId} onSave={quote.setConfiguration} prefix="Configuration:" size="md" />
           </div>
           <div className="flex items-center justify-center">

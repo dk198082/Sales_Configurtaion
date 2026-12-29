@@ -109,7 +109,9 @@ function TemplateRow({ template, user, users, isAdmin, open, onToggle }: {
   open: boolean;
   onToggle: () => void;
 }) {
-  const editable = (template.scope === "system" && isAdmin) || (template.scope === "user" && template.ownerUserId === user?.id);
+  const { canEditTemplates } = useWorkingAs();
+  const editable = canEditTemplates &&
+    ((template.scope === "system" && isAdmin) || (template.scope === "user" && template.ownerUserId === user?.id));
   const actingUserId = user?.id ?? null;
   const refresh = useRefreshTemplates();
   const update = useUpdateTemplate();

@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Response } from "express";
-import { isSignedInAdmin } from "../middlewares/auth";
+import { isSignedInAdmin, signedInUser } from "../middlewares/auth";
 import { and, arrayContains, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import {
   db,
@@ -29,6 +29,15 @@ import {
 } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+
+// Coordinators may use Template Proposals but not create, change, share or delete them.
+router.use("/templates", (req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD" && signedInUser(res)?.role === "coordinator") {
+    res.status(403).json({ error: "Coordinators cannot change Template Proposals.", code: "COORDINATOR_READ_ONLY" });
+    return;
+  }
+  next();
+});
 
 type LineInput = {
   itemNumber: string;

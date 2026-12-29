@@ -21,6 +21,12 @@ import { METAL_IMPACT_ACCESSORIES } from "../lib/metal-impact-parts";
 import { MISC_TOOLING_PARTS } from "../lib/misc-tooling-parts";
 import { plasticToolingItems } from "../lib/plastic-tooling-parts";
 import { isModelToolingGroup, modelToolingItems, TOOLING_ONLY_EXTRA_MISC_PARTS } from "../lib/model-tooling-parts";
+import {
+  HARDNESS_FORCE_RANGE_SET,
+  HARDNESS_SYSTEM,
+  hardnessMachineItems,
+  hardnessToolingItems,
+} from "../lib/hardness-parts";
 
 const router: IRouter = Router();
 const COMPUTER_SYSTEM_ITEMS = ["21001205", "21001207", "21001206", "21001201", "21001202"];
@@ -36,6 +42,7 @@ router.get("/quote/classifications", async (_req, res) => {
     if (part.salesClassification2 !== "Machine") continue;
     const sc1 = part.salesClassification1?.trim();
     if (!sc1) continue;
+    if (sc1 === HARDNESS_SYSTEM && HARDNESS_FORCE_RANGE_SET.has(part.itemNumber)) continue;
     counts.set(sc1, (counts.get(sc1) ?? 0) + 1);
   }
   const options = [...counts.entries()]
@@ -133,6 +140,14 @@ router.get("/parts", async (req, res) => {
     res.status(400).json({ error: "A toolingSc2 sub-class requires a model tooling group." });
     return;
   }
+  if (q.hardnessSubclass && q.toolingGroup !== "hardness-machine") {
+    res.status(400).json({ error: "A hardnessSubclass requires the hardness-machine tooling group." });
+    return;
+  }
+  if (q.hardnessToolingOption && q.toolingGroup !== "hardness-tooling") {
+    res.status(400).json({ error: "A hardnessToolingOption requires the hardness-tooling tooling group." });
+    return;
+  }
 
   const catalog = await getCatalog();
   const hasColumnFilters = Object.keys(columnFilters).length > 0 || !!q.computerSystemStage;
@@ -145,6 +160,10 @@ router.get("/parts", async (req, res) => {
     q.toolingGroup === "plastics-impact" ? new Set(plasticToolingItems(q.plasticToolingOption)) : null;
   const modelToolingSet =
     isModelToolingGroup(q.toolingGroup) ? new Set(modelToolingItems(q.toolingGroup, q.toolingSc2)) : null;
+  const hardnessMachineSet =
+    q.toolingGroup === "hardness-machine" ? new Set(hardnessMachineItems(q.hardnessSubclass)) : null;
+  const hardnessToolingSet =
+    q.toolingGroup === "hardness-tooling" ? new Set(hardnessToolingItems(q.hardnessToolingOption)) : null;
 
   const filteredParts = catalog.parts.filter((part) => {
     if (q.computerSystemStage) {
@@ -179,6 +198,9 @@ router.get("/parts", async (req, res) => {
     if (q.toolingGroup === "metals-impact" && !METAL_IMPACT_SET.has(part.itemNumber)) return false;
     if (q.toolingGroup === "misc" && !MISC_TOOLING_SET.has(part.itemNumber)) return false;
     if (q.toolingGroup === "plastics-impact" && !plasticSet!.has(part.itemNumber)) return false;
+    if (q.toolingGroup === "hardness-machine" && !hardnessMachineSet!.has(part.itemNumber)) return false;
+    if (q.toolingGroup === "hardness-force-range" && !HARDNESS_FORCE_RANGE_SET.has(part.itemNumber)) return false;
+    if (q.toolingGroup === "hardness-tooling" && !hardnessToolingSet!.has(part.itemNumber)) return false;
     if (modelToolingSet && !modelToolingSet.has(part.itemNumber)) return false;
     if (q.classification && part.salesClassification1 !== q.classification) return false;
     if (q.hasConfigurations !== undefined) {

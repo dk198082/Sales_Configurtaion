@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { Router, type IRouter } from "express";
 import ExcelJS from "exceljs";
-import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import {
   db,
   proposalsTable,
@@ -36,6 +36,7 @@ import { authDisabled } from "../lib/auth";
 import { resolveNamedPlaceOnActivate } from "../lib/proposal-named-place";
 import { isProposalOrderedOrLinkedToFo, proposalLockedErrorMessage } from "../lib/proposal-lock";
 import { signedInUser } from "../middlewares/auth";
+import { coordinatorTeam } from "../lib/coordinators";
 
 const router: IRouter = Router();
 
@@ -398,6 +399,24 @@ async function loadFullProposal(id: number) {
   };
 }
 
+/**
+ * Coordinators only see their team's proposals: created by, or Prepared By (name or email), someone in the team,
+ * whatever the screen asks. Undefined for everyone else.
+ */
+async function coordinatorProposalFilter(res: Parameters<typeof signedInUser>[0]): Promise<SQL | undefined> {
+  const team = await coordinatorTeam(signedInUser(res));
+  if (!team) return undefined;
+  const list = (values: string[]) => sql.join(values.map((v) => sql`${v}`), sql`, `);
+  const parts: (SQL | undefined)[] = [
+    team.userIds.length ? inArray(proposalsTable.createdByUserId, team.userIds) : undefined,
+    team.names.length
+      ? sql`lower(regexp_replace(trim(coalesce(${proposalsTable.preparedBy}, '')), '\s+', ' ', 'g')) in (${list(team.names)})`
+      : undefined,
+    sql`lower(trim(coalesce((${proposalsTable.detailsJson})::json->>'preparedByEmail', ''))) in (${list(team.emails)})`,
+  ];
+  return or(...parts.filter((p): p is SQL => Boolean(p))) ?? sql`false`;
+}
+
 router.get("/proposals", async (req, res, next) => {
   try {
     const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
@@ -406,11 +425,12 @@ router.get("/proposals", async (req, res, next) => {
     const preparedBy = typeof req.query.preparedBy === "string" ? req.query.preparedBy.trim().toLowerCase() : "";
     const rawCreatedBy = typeof req.query.createdByUserId === "string" ? Number(req.query.createdByUserId) : NaN;
     const createdByUserId = Number.isInteger(rawCreatedBy) && rawCreatedBy > 0 ? rawCreatedBy : null;
+    const team = await coordinatorProposalFilter(res);
 
     const rows = await db
       .select()
       .from(proposalsTable)
-      .where(
+      .where(and(
         search
           ? or(
               ilike(proposalsTable.proposalNumber, `%${search}%`),
@@ -419,7 +439,8 @@ router.get("/proposals", async (req, res, next) => {
               ilike(proposalsTable.preparedBy, `%${search}%`),
             )
           : undefined,
-      )
+        team,
+      ))
       .orderBy(desc(proposalsTable.updatedAt), desc(proposalsTable.id))
       .limit(500);
 
@@ -462,10 +483,11 @@ router.get("/proposals/export", async (req, res, next) => {
       } catch { /* ignore invalid */ }
     }
 
+    const team = await coordinatorProposalFilter(res);
     const rows = await db
       .select()
       .from(proposalsTable)
-      .where(
+      .where(and(
         search
           ? or(
               ilike(proposalsTable.proposalNumber, `%${search}%`),
@@ -474,7 +496,8 @@ router.get("/proposals/export", async (req, res, next) => {
               ilike(proposalsTable.preparedBy, `%${search}%`),
             )
           : undefined,
-      )
+        team,
+      ))
       .orderBy(desc(proposalsTable.updatedAt), desc(proposalsTable.id))
       .limit(2000);
 

@@ -139,7 +139,9 @@ const fieldCheckCache = new Map<string, { at: number; problem: string | null }>(
 export async function checkEntityFields(entity: string, fields: string[], noMatchFilter: string): Promise<string | null> {
   const key = `${foConfig().baseUrl}|${entity}|${[...fields].sort().join(",")}`;
   const cached = fieldCheckCache.get(key);
-  if (cached && Date.now() - cached.at < 10 * 60_000) return cached.problem;
+  // Entity fields change only with an F&O release: a clean answer is reused for 6 hours, a problem for 10 minutes
+  // (so a field added in F&O shows up quickly).
+  if (cached && Date.now() - cached.at < (cached.problem ? 10 * 60_000 : 6 * 60 * 60_000)) return cached.problem;
   let problem: string | null = null;
   try {
     const q = new URLSearchParams({ $filter: noMatchFilter, $select: fields.join(","), $top: "1" });

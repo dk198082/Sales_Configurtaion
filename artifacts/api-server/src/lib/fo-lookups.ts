@@ -324,6 +324,14 @@ export function chargeCodes(itemNumbers: string[] = []): FoLookups["chargeCodes"
     logger.warn("FO_CHARGE_CODES is not valid JSON; only the built-in fee charge codes are used"));
 }
 
+/** FO_SALES_TYPE: Journal (default) or Sales; any other value of F&O's SalesType enum is passed on as given. */
+export function salesType(): string {
+  const v = process.env.FO_SALES_TYPE?.trim();
+  if (!v) return "Journal";
+  const known = ["Journal", "Sales", "Subscription", "ReturnItem", "ItemReq", "Prepayment"];
+  return known.find((k) => k.toLowerCase() === v.toLowerCase()) ?? "Journal";
+}
+
 export function repairLevel(): string | null {
   const v = process.env.FO_REPAIR_LEVEL?.trim();
   return v && /^TOLevel[1-5]$/.test(v) ? v : null;

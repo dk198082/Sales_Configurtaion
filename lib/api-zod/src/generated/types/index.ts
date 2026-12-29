@@ -14,6 +14,8 @@ export * from './countByLabel';
 export * from './errorResponse';
 export * from './healthStatus';
 export * from './listPartsComputerSystemStage';
+export * from './listPartsHardnessSubclass';
+export * from './listPartsHardnessToolingOption';
 export * from './listPartsParams';
 export * from './listPartsPlasticToolingOption';
 export * from './listPartsToolingGroup';

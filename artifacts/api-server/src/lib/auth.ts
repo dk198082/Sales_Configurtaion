@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { appUsersTable, db, pool } from "@workspace/db";
+import { coordinatorGroupFor, type CoordinatorGroup } from "./coordinators";
 
 /**
  * Sign-in for the Quote Configurator.
@@ -12,20 +13,26 @@ import { appUsersTable, db, pool } from "@workspace/db";
  *    "Read / Write" → can work (proposals, ETO requests, own templates, attachments).
  *    Admin = "Read / Write" and the email is listed in SALES_CONFIGURATOR_ADMIN_EMAILS:
  *    System Templates, Software Packages, Product Database pictures and locations, catalog refresh.
+ *    Sales Manager = "Read / Write" and the email is listed in SALES_CONFIGURATOR_MANAGER_EMAILS:
+ *    a Sales user who sees every RM's opportunities and proposals; no master data changes.
+ *    Coordinator = "Read / Write" and the email is listed in SALES_CONFIGURATOR_COORDINATOR1_EMAIL or …2_EMAIL:
+ *    sees the data of that coordinator group's RMs (lib/coordinators.ts); no master data or template changes.
  *    No access → refused.
  * 3. The app's own user record (app.app_users) is found by email, or created.
  * 4. d365fo.vw_sales_users gives the person's worker roles, which hide Product Database price columns.
  *
  * Secrets: ENTRA_CLIENT_ID, ENTRA_CLIENT_SECRET, ENTRA_TENANT_ID (or AZURE_TENANT_ID), SESSION_SECRET,
  * ADMIN_CONSOLE_URL, ADMIN_CONSOLE_API_KEY, ADMIN_CONSOLE_APP_NAME (default "Sales Configurator"),
- * SALES_CONFIGURATOR_ADMIN_EMAILS (comma-separated).
+ * SALES_CONFIGURATOR_ADMIN_EMAILS and SALES_CONFIGURATOR_MANAGER_EMAILS (comma-separated).
  * Optional: AUTH_REDIRECT_URI (default <this site>/api/auth/callback).
  * AUTH_MODE=off turns sign-in off outside production only (the old "Working as" picker), for local work.
  */
 
 const env = (name: string) => process.env[name]?.trim() || "";
 
-export type AppRole = "admin" | "sales";
+/** admin: everything. manager (Sales Manager): like sales, but sees every RM's opportunities and proposals and all
+ *  price columns; cannot change master data. sales: own opportunities and proposals. */
+export type AppRole = "admin" | "manager" | "coordinator" | "sales";
 export type AppAccess = "read" | "write";
 export type RegionKey = "unitedStates" | "southAmerica" | "europeAsia" | "china";
 export const REGION_KEYS: readonly RegionKey[] = ["unitedStates", "southAmerica", "europeAsia", "china"];
@@ -36,6 +43,8 @@ export type SessionUser = {
   email: string;
   name: string;
   role: AppRole;
+  /** Coordinator 1 or 2 (SALES_CONFIGURATOR_COORDINATOR1_EMAIL / …2_EMAIL); only for role "coordinator". */
+  coordinatorGroup?: CoordinatorGroup | null;
   access: AppAccess;
   workerRoles: string[];
   hiddenRegions: RegionKey[];
@@ -52,6 +61,7 @@ export function authConfig() {
     adminConsoleKey: env("ADMIN_CONSOLE_API_KEY"),
     appName: env("ADMIN_CONSOLE_APP_NAME") || "Sales Configurator",
     adminEmails: env("SALES_CONFIGURATOR_ADMIN_EMAILS").split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean),
+    managerEmails: env("SALES_CONFIGURATOR_MANAGER_EMAILS").split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean),
     redirectUri: env("AUTH_REDIRECT_URI"),
     authorityHost: (env("ENTRA_AUTHORITY_HOST") || "https://login.microsoftonline.com").replace(/\/+$/, ""),
   };
@@ -184,10 +194,22 @@ export function accessFromAdminConsole(roles: string[]): AppAccess {
   return roles.some((r) => /read\s*\/?\s*write/i.test(r)) ? "write" : "read";
 }
 
-/** Admin needs "Read / Write" and an email listed in SALES_CONFIGURATOR_ADMIN_EMAILS. */
+/**
+ * Admin needs "Read / Write" and an email listed in SALES_CONFIGURATOR_ADMIN_EMAILS. Sales Manager needs "Read / Write"
+ * and an email listed in SALES_CONFIGURATOR_MANAGER_EMAILS (Admin wins when listed in both). Everyone else: Sales.
+ */
 export function appRoleFor(access: AppAccess, email: string): AppRole {
-  return access === "write" && authConfig().adminEmails.includes(email.trim().toLowerCase()) ? "admin" : "sales";
+  if (access !== "write") return "sales";
+  const e = email.trim().toLowerCase();
+  const c = authConfig();
+  if (c.adminEmails.includes(e)) return "admin";
+  if (c.managerEmails.includes(e)) return "manager";
+  if (coordinatorGroupFor(e)) return "coordinator";
+  return "sales";
 }
+
+/** Admin and Sales Manager see every RM's opportunities and proposals, and every price column. */
+export const seesAll = (role: AppRole | null | undefined) => role === "admin" || role === "manager";
 
 // ---------------------------------------------------------------------------------------------
 // App user record and worker roles

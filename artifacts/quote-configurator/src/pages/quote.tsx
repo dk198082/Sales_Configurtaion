@@ -22,6 +22,7 @@ import { quoteItemSystemNumber } from "@/lib/quote-systems";
 import { REGIONS } from "@/lib/format";
 import { hasQuotedImpact, isImpactFamily, isPlasImpacStep, isPlasNotcherSource, PLAS_IMPAC, quotedImpactFamilies } from "@/lib/plas-impac";
 import { METAL_IMPACT, hasQuotedMetalImpact } from "@/lib/quote-metal-impact";
+import { HARDNESS_SYSTEM, hasQuotedHardnessMachine, isHardnessForceRangeStep, isHardnessSubclass } from "@/lib/quote-hardness";
 
 type SourceRequest = Awaited<ReturnType<typeof resolveQuoteLineSource>> | { source: null; href: string };
 
@@ -146,6 +147,7 @@ function QuoteFlow({ quote, initial, selected, setSelected, sourceRequest, flow,
   const [, navigate] = useLocation();
   const plasStep = isPlasImpacStep(step) ? step : undefined;
   const concreteBaseStep = step === "concrete-base";
+  const hardnessForceRangeStep = isHardnessForceRangeStep(step) ? step : undefined;
 
   useEffect(() => {
     if (quoteType === "new-system") quote.ensureSystem();
@@ -197,13 +199,14 @@ function QuoteFlow({ quote, initial, selected, setSelected, sourceRequest, flow,
   const laterStep = QUOTE_LATER_STEPS.find((entry) => entry.id === step);
   const isPlasPath = currentType?.id === "new-system" && classification === PLAS_IMPAC;
   const isMetalPath = currentType?.id === "new-system" && classification === METAL_IMPACT;
+  const isHardnessPath = currentType?.id === "new-system" && classification === HARDNESS_SYSTEM;
   const templateLoadStep = flow.kind === "template-load" && (step === "order-details" || step === "review") ? step : null;
   useEffect(() => {
     if (!step && flow.kind !== "template-create") {
       navigate(current ? "/quote/source" : "/opportunities", { replace: true });
     } else if (step && !current) {
       navigate(flow.kind === "template-create" ? "/quote" : "/opportunities", { replace: true });
-    } else if (step && !["source", "template", "previous", "type", "eto", "line-options", "classification", "classification3", "next", "concrete-base"].includes(step) && !laterStep && !isSoftwareStep(step) && !plasStep) {
+    } else if (step && !["source", "template", "previous", "type", "eto", "line-options", "classification", "classification3", "next", "concrete-base"].includes(step) && !laterStep && !isSoftwareStep(step) && !plasStep && !hardnessForceRangeStep) {
       navigate(flow.kind === "template-create" ? "/quote" : "/quote/source", { replace: true });
     } else if (step === "line-options") {
       navigate(currentType?.id === "new-system" ? "/quote/classification" : "/quote/review", { replace: true });
@@ -231,6 +234,12 @@ function QuoteFlow({ quote, initial, selected, setSelected, sourceRequest, flow,
       navigate("/quote/classification3", { replace: true });
     } else if (concreteBaseStep && !hasQuotedMetalImpact(quote.items, classification3, quote.activeSystemNumber)) {
       navigate("/quote/next", { replace: true });
+    } else if (hardnessForceRangeStep && !isHardnessPath) {
+      navigate("/quote/classification", { replace: true });
+    } else if (hardnessForceRangeStep && !isHardnessSubclass(classification3)) {
+      navigate("/quote/classification3", { replace: true });
+    } else if (hardnessForceRangeStep && !hasQuotedHardnessMachine(quote.items, classification3, quote.activeSystemNumber)) {
+      navigate("/quote/next", { replace: true });
     } else if (plasStep && !isPlasPath) {
       navigate("/quote/classification", { replace: true });
     } else if (plasStep && !isImpactFamily(classification3)) {
@@ -248,7 +257,7 @@ function QuoteFlow({ quote, initial, selected, setSelected, sourceRequest, flow,
         navigate(classification && classification3 ? "/quote/next" : classification ? "/quote/classification3" : "/quote/classification", { replace: true });
       }
     }
-  }, [step, current, currentType, laterStep, templateLoadStep, flow.kind, navigate, plasStep, isPlasPath, concreteBaseStep, isMetalPath, classification, classification3, quote.items, quote.linePolicy, quote.activeSystemNumber]);
+  }, [step, current, currentType, laterStep, templateLoadStep, flow.kind, navigate, plasStep, isPlasPath, concreteBaseStep, isMetalPath, hardnessForceRangeStep, isHardnessPath, classification, classification3, quote.items, quote.linePolicy, quote.activeSystemNumber]);
 
   const templateHasSystems = flow.kind === "template-load" && quote.items.some((item) => item.systemNumber !== null);
   useEffect(() => {
@@ -359,6 +368,7 @@ function QuoteFlow({ quote, initial, selected, setSelected, sourceRequest, flow,
     if (currentType.id === "tooling-accessories" && !laterStep) return null;
     if (plasStep && (!isPlasPath || !hasQuotedImpact(quote.items, classification3, quote.activeSystemNumber))) return null;
     if (concreteBaseStep && (!isMetalPath || !hasQuotedMetalImpact(quote.items, classification3, quote.activeSystemNumber))) return null;
+    if (hardnessForceRangeStep && (!isHardnessPath || !hasQuotedHardnessMachine(quote.items, classification3, quote.activeSystemNumber))) return null;
     if (isSoftwareStep(step) && !laterStep) return null;
     if (step === "classification3" && currentType.id !== "new-system") return null;
     return <ClassificationStep
@@ -371,10 +381,11 @@ function QuoteFlow({ quote, initial, selected, setSelected, sourceRequest, flow,
       classification={classification}
       classification3={classification3}
       selectingClassification3={step === "classification3"}
-      next={step === "next" || !!laterStep || !!plasStep || concreteBaseStep}
+      next={step === "next" || !!laterStep || !!plasStep || concreteBaseStep || !!hardnessForceRangeStep}
       laterStep={laterStep}
       plasStep={plasStep}
       concreteBaseStep={concreteBaseStep}
+      hardnessForceRangeStep={hardnessForceRangeStep}
       onNavigate={navigate}
       storageError={storageError}
       onChoose={(value) => { setClassification(value); setClassification3(null); navigate(currentType.id === "new-system" ? "/quote/classification3" : "/quote/next"); window.scrollTo(0, 0); }}

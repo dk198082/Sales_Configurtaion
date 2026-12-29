@@ -75,7 +75,17 @@ paths:
           in: query
           required: false
           description: Restrict parts to a supported Tooling/Accessories selection group
-          schema: { type: string, enum: [chambers-furnaces, extensometers, metals-impact, misc, plastics-impact, l-series, sl-series, st-series, tooling-only-sc2] }
+          schema: { type: string, enum: [chambers-furnaces, extensometers, metals-impact, misc, plastics-impact, l-series, sl-series, st-series, tooling-only-sc2, hardness-machine, hardness-force-range, hardness-tooling] }
+        - name: hardnessSubclass
+          in: query
+          required: false
+          description: Hardness machine subclass (Rockwell, Brinell, Vickers/Knoop, Universal)
+          schema: { type: string, enum: [Rockwell, Brinell, "Vickers/Knoop", Universal] }
+        - name: hardnessToolingOption
+          in: query
+          required: false
+          description: Hardness Tooling/Accessories SC2 option from the supplied workbook
+          schema: { type: string, enum: [accessory, blocks, indenters, packing, software, table, verification] }
         - name: toolingSc2
           in: query
           required: false
@@ -581,7 +591,7 @@ components:
       required: [quotePath, step, systemType, modelType]
       properties:
         quotePath: { type: string, enum: [new-system, tooling-only, software-only] }
-        step: { type: string, enum: [machine, notcher, tooling, software-license, software-libraries, software-afms, computer-system, tooling-chambers-machines, tooling-chambers-accessories, tooling-extensometers-misc-accs, tooling-extensometers-vector, tooling-extensometers-clip-on, tooling-extensometers-laser, tooling-extensometers-long-travel, tooling-extensometers-other-extensometers, tooling-hdt-weight, tooling-hdt-accessory, tooling-horizontal, metals-impact-base, tooling-metals-impact, tooling-mfi-tooling-accessory-tool, tooling-mfi-tooling-accessory-weight, tooling-mfi-tooling-accessory-accessory, tooling-mfi-consumables-orifice, tooling-mfi-consumables-tool, tooling-mfi-consumables-pistonfoot, tooling-mfi-consumables-misc, tooling-mfi-consumables-accessory, tooling-misc, tooling-plastic-tup, tooling-plastic-weight, tooling-plastic-anvils, tooling-plastic-tool, tooling-plastic-accessory, tooling-plastic-cutter, tooling-torsion, tooling-l-series, tooling-sl-series, tooling-st-series, tooling-only-sc2] }
+        step: { type: string, enum: [machine, notcher, hardness-force-range, tooling, software-license, software-libraries, software-afms, computer-system, tooling-chambers-machines, tooling-chambers-accessories, tooling-extensometers-misc-accs, tooling-extensometers-vector, tooling-extensometers-clip-on, tooling-extensometers-laser, tooling-extensometers-long-travel, tooling-extensometers-other-extensometers, tooling-hdt-weight, tooling-hdt-accessory, tooling-horizontal, metals-impact-base, tooling-metals-impact, tooling-mfi-tooling-accessory-tool, tooling-mfi-tooling-accessory-weight, tooling-mfi-tooling-accessory-accessory, tooling-mfi-consumables-orifice, tooling-mfi-consumables-tool, tooling-mfi-consumables-pistonfoot, tooling-mfi-consumables-misc, tooling-mfi-consumables-accessory, tooling-misc, tooling-plastic-tup, tooling-plastic-weight, tooling-plastic-anvils, tooling-plastic-tool, tooling-plastic-accessory, tooling-plastic-cutter, tooling-torsion, tooling-l-series, tooling-sl-series, tooling-st-series, tooling-only-sc2, tooling-hardness-accessory, tooling-hardness-blocks, tooling-hardness-indenters, tooling-hardness-packing, tooling-hardness-software, tooling-hardness-table, tooling-hardness-verification] }
         systemType: { type: ["string", "null"], maxLength: 120 }
         modelType: { type: ["string", "null"], maxLength: 120 }
     PartPlacement:

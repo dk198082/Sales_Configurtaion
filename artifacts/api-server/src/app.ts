@@ -51,6 +51,20 @@ app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Not found" });
 });
 
+// Every /api error answers as JSON with a message the screens can show (never Express's HTML error page,
+// which the browser can only report as "Could not …"), and is logged with the request it came from.
+app.use("/api", ((err, req, res, next) => {
+  const e = err as { status?: number; statusCode?: number; message?: string; type?: string };
+  const status = [e.status, e.statusCode].find((s) => typeof s === "number" && s >= 400 && s < 600) ?? 500;
+  logger.error({ err, method: req.method, path: req.path, status }, "API request failed");
+  if (res.headersSent) { next(err); return; }
+  const message = e.message?.trim() || "Unknown error";
+  res.status(status).json({
+    error: status >= 500 ? `The server could not complete this request: ${message}` : message,
+    code: status >= 500 ? "SERVER_ERROR" : e.type ?? "BAD_REQUEST",
+  });
+}) as express.ErrorRequestHandler);
+
 // Single-container Azure deployment: serve the built SPA for everything else.
 // STATIC_DIR is only set in the production container image (see Dockerfile);
 // in local/dev the Vite dev server handles the frontend instead.

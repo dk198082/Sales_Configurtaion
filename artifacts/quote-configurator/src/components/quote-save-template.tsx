@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 
 export function QuoteSaveTemplate({ items, mode = "inline" }: { items: QuoteItem[]; mode?: "inline" | "button" }) {
-  const { user, isAdmin } = useWorkingAs();
+  const { user, isAdmin, canEditTemplates } = useWorkingAs();
   const { priceListId } = useQuoteDraft();
   const queryClient = useQueryClient();
   const create = useCreateTemplate();
@@ -99,6 +99,8 @@ export function QuoteSaveTemplate({ items, mode = "inline" }: { items: QuoteItem
     </>
   );
 
+  // Coordinators cannot save Template Proposals.
+  if (!canEditTemplates) return null;
   if (mode === "button") {
     return (
       <>

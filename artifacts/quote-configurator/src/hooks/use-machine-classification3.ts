@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { listParts, type PartSummary } from "@workspace/api-client-react";
 import { machineClassification3Options, machinePartFilters, machineClassification3Choices } from "@/lib/machine-classifications";
+import { HARDNESS_SUBCLASSES, HARDNESS_SYSTEM } from "@/lib/quote-hardness";
 
 export function useMachineClassification3(classification: string | null, enabled: boolean) {
   return useQuery<string[]>({
     queryKey: ["quote-machine-classification3", classification],
     enabled: enabled && !!classification,
     staleTime: 60_000,
-    select: (options) => machineClassification3Choices(options, classification!),
+    select: (options) => classification === HARDNESS_SYSTEM ? options : machineClassification3Choices(options, classification!),
     queryFn: async ({ signal }) => {
+      if (classification === HARDNESS_SYSTEM) return [...HARDNESS_SUBCLASSES];
       const parts: PartSummary[] = [];
       let page = 1;
       while (true) {

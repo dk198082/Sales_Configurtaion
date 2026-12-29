@@ -80,7 +80,7 @@ function filterPlaceholder(column: OpportunityColumn) {
 
 export default function OpportunitiesPage() {
   const [, navigate] = useLocation();
-  const { user, isAdmin } = useWorkingAs();
+  const { user, canSeeAll: isAdmin } = useWorkingAs();
   const salesOwner = !isAdmin && user ? user.name.trim() : null;
 
   const [globalSearch, setGlobalSearch] = useState("");

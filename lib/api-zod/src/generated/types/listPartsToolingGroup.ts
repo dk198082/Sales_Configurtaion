@@ -19,4 +19,7 @@ export const ListPartsToolingGroup = {
   'sl-series': 'sl-series',
   'st-series': 'st-series',
   'tooling-only-sc2': 'tooling-only-sc2',
+  'hardness-machine': 'hardness-machine',
+  'hardness-force-range': 'hardness-force-range',
+  'hardness-tooling': 'hardness-tooling',
 } as const;

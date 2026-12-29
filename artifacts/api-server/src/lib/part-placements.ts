@@ -15,6 +15,7 @@ import { MISC_TOOLING_PARTS, missingMiscToolingPlacements } from "./misc-tooling
 import { plasticToolingItems, missingPlasticToolingPlacements } from "./plastic-tooling-parts";
 import { TORSION_TOOLING_PARTS, missingTorsionToolingPlacements } from "./torsion-tooling-placements";
 import { missingModelToolingPlacements } from "./model-tooling-parts";
+import { HARDNESS_FORCE_RANGE_PARTS, hardnessToolingItems, missingHardnessPlacements } from "./hardness-parts";
 
 export class PartPlacementError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -66,6 +67,14 @@ const STEP_PATHS: Record<Step, Path[]> = {
   "tooling-sl-series": ["new-system"],
   "tooling-st-series": ["new-system"],
   "tooling-only-sc2": ["tooling-only"],
+  "hardness-force-range": ["new-system"],
+  "tooling-hardness-accessory": ["new-system"],
+  "tooling-hardness-blocks": ["new-system"],
+  "tooling-hardness-indenters": ["new-system"],
+  "tooling-hardness-packing": ["new-system"],
+  "tooling-hardness-software": ["new-system"],
+  "tooling-hardness-table": ["new-system"],
+  "tooling-hardness-verification": ["new-system"],
 };
 const PLAS_IMPAC = "Plas-Impac";
 const NOTCHER_MODELS = ["799", "899"];
@@ -317,6 +326,22 @@ export async function seedTorsionToolingPlacements() {
     return rows.length;
   });
   if (created !== null) logger.info({ created }, "Recorded Torsion Tooling item placements");
+}
+
+export async function seedHardnessPlacements() {
+  const created = await db.transaction(async (tx) => {
+    const claimed = await tx.insert(partPlacementSeedsTable).values({ key: "hardness-force-range-and-tooling-placements" })
+      .onConflictDoNothing().returning();
+    if (!claimed.length) return null;
+    const catalog = await getCatalog();
+    const hardnessSet = new Set<string>([...HARDNESS_FORCE_RANGE_PARTS, ...hardnessToolingItems()]);
+    const parts = catalog.parts.filter((p) => hardnessSet.has(p.itemNumber));
+    const existing = await tx.select().from(partPlacementsTable).where(eq(partPlacementsTable.quotePath, "new-system"));
+    const rows = missingHardnessPlacements(parts.map((part) => part.itemNumber), existing);
+    if (rows.length) await tx.insert(partPlacementsTable).values(rows);
+    return rows.length;
+  });
+  if (created !== null) logger.info({ created }, "Recorded Hardness Force Range Extension and Tooling placements");
 }
 
 export async function seedModelToolingPlacements() {

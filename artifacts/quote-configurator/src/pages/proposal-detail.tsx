@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProposalEtoRequests } from "@/components/proposal-eto-requests";
-import { attachEtoSummaries } from "@/lib/eto-request";
+import { attachEtoSummaries, etoLineSyncMessage, syncEtoLines } from "@/lib/eto-request";
 import { Link, useLocation, useRoute } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -20,6 +20,7 @@ import {
   type AccountAddress, type AccountContact, type Opportunity, type ProspectTermOption,
 } from "@/lib/opportunities-api";
 import { PRICE_LIST_REGION } from "@/lib/quote-items";
+import { currencyFor } from "@/lib/format";
 import { resumeDraftProposal } from "@/lib/proposal-draft-session";
 import {
   buildQuoteDocument, DEFAULT_WARRANTY_PERIOD, DELIVERY_TERMS_OPTIONS, deriveSalesPool, formatCustomerAddress, formatNamedPlaceFromAddress, PAYMENT_TERMS_OPTIONS,
@@ -40,6 +41,7 @@ import { MarkProposalSentDialog } from "@/components/mark-proposal-sent-dialog";
 import { QuoteDocument } from "@/components/quote-document";
 import { QuoteDocumentViewer } from "@/components/quote-document-generator";
 import { OrderAgencySheetViewer } from "@/components/order-agency-sheet";
+import { proposalPdfBaseName } from "@/lib/quote-document-pdf";
 import { ProposalPrintOptionsDialog, type ProposalPrintOptions } from "@/components/proposal-print-options-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -304,6 +306,14 @@ export default function ProposalDetailPage() {
   const hasFoSalesOrder = Boolean(foSalesOrder?.salesOrderNumber?.trim());
   const isOrderLocked = status === "ordered" || query.data?.status === "ordered" || hasFoSalesOrder;
 
+  // Once a proposal is Active (sent) or later, its commercial terms are fixed: they were sent to the customer.
+  const lockActiveFields = isOrderLocked || (status !== "draft" && query.data?.status !== "draft");
+  // On Active, Accepted and Ordered proposals, a lock after a field's label marks the fields that cannot be edited.
+  const showFieldLocks = status !== "draft" && status !== "archived";
+  const lockMark = (locked: boolean) =>
+    showFieldLocks && locked ? (
+      <Lock aria-label="Not editable" data-testid="field-lock" className="ml-1 inline-block h-3 w-3 -translate-y-px align-middle text-muted-foreground" />
+    ) : null;
   const isProspect = (details?.customerProspect ?? "").trim().toLowerCase() === "prospect";
   const isCustomerAccount = (details?.customerProspect ?? "").trim().toLowerCase() === "customer";
   const lockState = useMemo(
@@ -632,6 +642,31 @@ export default function ProposalDetailPage() {
         .catch(() => { /* ignore if opportunity is no longer open */ });
     }
   }, [query.data]);
+
+  // ETO lines take the price, lead time and description from the ETO app once ART has finished the Final ART
+  // Review: checked each time the proposal is opened (not on ordered proposals). The page is refreshed only when
+  // nothing is being edited, so unsaved changes are never lost.
+  const etoSyncedRef = useRef<number | null>(null);
+  const dirtyRef = useRef(false);
+  useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
+  const [etoLineMessage, setEtoLineMessage] = useState<string | null>(null);
+  useEffect(() => {
+    const data = query.data;
+    if (!data || etoSyncedRef.current === data.id) return;
+    const locked = data.status === "ordered" ||
+      Boolean((data.details as { foSalesOrder?: { salesOrderNumber?: string } }).foSalesOrder?.salesOrderNumber?.trim());
+    const hasEtoLines = data.items.some((i) => Boolean(i.etoRequestNumber?.trim()));
+    if (locked || !hasEtoLines) return;
+    etoSyncedRef.current = data.id;
+    void syncEtoLines(data.id)
+      .then((r) => {
+        const message = etoLineSyncMessage(r);
+        if (!message) return;
+        setEtoLineMessage(dirtyRef.current ? `${message}. Save your changes, then reload the page to see them.` : message);
+        if (!dirtyRef.current) void queryClient.invalidateQueries({ queryKey: [...PROPOSALS_QUERY_KEY, "detail", data.id] });
+      })
+      .catch(() => undefined);
+  }, [query.data, queryClient]);
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -1199,6 +1234,14 @@ export default function ProposalDetailPage() {
         </div>
       )}
 
+      {etoLineMessage && (
+        <div role="status" data-testid="proposal-eto-lines-updated" className="mt-4 flex items-start gap-2.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-900">
+          <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+          <span className="flex-1">{etoLineMessage}</span>
+          <button type="button" onClick={() => setEtoLineMessage(null)} className="cursor-pointer text-emerald-800 hover:underline">Close</button>
+        </div>
+      )}
+
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* LEFT 2/3: Tabbed Proposal Form (Header / Lines / Addresses) */}
         <div className="lg:col-span-2 space-y-4">
@@ -1263,7 +1306,7 @@ export default function ProposalDetailPage() {
                   </p>
                 )}
               </div>
-              {!isOrderLocked && (
+              {!lockActiveFields && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1280,7 +1323,7 @@ export default function ProposalDetailPage() {
             <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
               {/* Row 1: Customer Name | Customer / Prospect */}
               <div>
-                <label htmlFor="prop-customerCompany" className="mb-1 block text-xs font-medium">Customer Name <span className="text-destructive">*</span></label>
+                <label htmlFor="prop-customerCompany" className="mb-1 block text-xs font-medium">Customer Name <span className="text-destructive">*</span>{lockMark(lockCustomerFields)}</label>
                 <input
                   id="prop-customerCompany"
                   readOnly={lockCustomerFields}
@@ -1290,7 +1333,7 @@ export default function ProposalDetailPage() {
                 />
               </div>
               <div>
-                <label htmlFor="prop-customerProspect" className="mb-1 block text-xs font-medium">Customer / Prospect</label>
+                <label htmlFor="prop-customerProspect" className="mb-1 block text-xs font-medium">Customer / Prospect{lockMark(lockCustomerFields)}</label>
                 <select
                   id="prop-customerProspect"
                   data-testid="select-customer-prospect"
@@ -1324,7 +1367,7 @@ export default function ProposalDetailPage() {
 
               {/* Row 2: Account Number | Contact Name */}
               <div>
-                <label htmlFor="prop-accountNumber" className="mb-1 block text-xs font-medium">Account Number</label>
+                <label htmlFor="prop-accountNumber" className="mb-1 block text-xs font-medium">Account Number{lockMark(lockCustomerFields || !isCustomerAccount)}</label>
                 <input
                   id="prop-accountNumber"
                   data-testid="input-account-number"
@@ -1361,18 +1404,23 @@ export default function ProposalDetailPage() {
                     onSelect={(picked) => selectAccountContact(picked)}
                   />
                 )}
-                <input
-                  id="prop-contactName"
-                  readOnly={lockContactFields}
-                  value={details.contactName}
-                  onChange={(e) => { if (!lockContactFields) updateDetail("contactName", e.target.value); }}
-                  className={`${inputClass} ${lockContactFields ? "bg-muted/30 text-muted-foreground" : ""}`}
-                />
+                <div className={`flex items-center gap-2 ${(accountContactsQuery.data?.contacts.length ?? 0) > 0 && !isOrderLocked ? "mt-1.5" : ""}`}>
+                  <span id="prop-contactName-label" className="w-28 shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">Contact Name{lockMark(lockContactFields)}</span>
+                  <input
+                    id="prop-contactName"
+                    data-testid="input-contact-name"
+                    aria-labelledby="prop-contactName-label"
+                    readOnly={lockContactFields}
+                    value={details.contactName}
+                    onChange={(e) => { if (!lockContactFields) updateDetail("contactName", e.target.value); }}
+                    className={`${inputClass} min-w-0 flex-1 ${lockContactFields ? "bg-muted/30 text-muted-foreground" : ""}`}
+                  />
+                </div>
               </div>
 
               {/* Row 3: Contact Email | Contact Phone / Mobile */}
               <div>
-                <label htmlFor="prop-contactEmail" className="mb-1 block text-xs font-medium">Contact Email</label>
+                <label htmlFor="prop-contactEmail" className="mb-1 block text-xs font-medium">Contact Email{lockMark(lockContactFields)}</label>
                 <input
                   id="prop-contactEmail"
                   type="email"
@@ -1383,7 +1431,7 @@ export default function ProposalDetailPage() {
                 />
               </div>
               <div>
-                <label htmlFor="prop-contactPhone" className="mb-1 block text-xs font-medium">Contact Phone / Mobile</label>
+                <label htmlFor="prop-contactPhone" className="mb-1 block text-xs font-medium">Contact Phone / Mobile{lockMark(lockContactFields)}</label>
                 <input
                   id="prop-contactPhone"
                   type="tel"
@@ -1398,7 +1446,7 @@ export default function ProposalDetailPage() {
 
               {/* Row 4: Prepared By | Proposal Date */}
               <div>
-                <label htmlFor="prop-preparedBy" className="mb-1 block text-xs font-medium">Prepared By</label>
+                <label htmlFor="prop-preparedBy" className="mb-1 block text-xs font-medium">Prepared By{lockMark(isOrderLocked)}</label>
                 <select
                   id="prop-preparedBy"
                   data-testid="select-proposal-preparedBy"
@@ -1414,12 +1462,12 @@ export default function ProposalDetailPage() {
                 </select>
               </div>
               <div>
-                <label htmlFor="prop-quoteDate" className="mb-1 block text-xs font-medium">Proposal Date</label>
+                <label htmlFor="prop-quoteDate" className="mb-1 block text-xs font-medium">Proposal Date{lockMark(lockActiveFields)}</label>
                 <input
                   id="prop-quoteDate"
                   type="date"
-                  readOnly={isOrderLocked}
-                  disabled={isOrderLocked}
+                  readOnly={lockActiveFields}
+                  disabled={lockActiveFields}
                   value={details.quoteDate}
                   onChange={(e) => updateDetail("quoteDate", e.target.value)}
                   className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
@@ -1428,12 +1476,12 @@ export default function ProposalDetailPage() {
 
               {/* Row 5: Valid Until | Sales Group */}
               <div>
-                <label htmlFor="prop-validUntil" className="mb-1 block text-xs font-medium">Valid Until</label>
+                <label htmlFor="prop-validUntil" className="mb-1 block text-xs font-medium">Valid Until{lockMark(lockActiveFields)}</label>
                 <input
                   id="prop-validUntil"
                   type="date"
-                  readOnly={isOrderLocked}
-                  disabled={isOrderLocked}
+                  readOnly={lockActiveFields}
+                  disabled={lockActiveFields}
                   value={details.validUntil}
                   onChange={(e) => updateDetail("validUntil", e.target.value)}
                   className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
@@ -1441,12 +1489,12 @@ export default function ProposalDetailPage() {
               </div>
               <div>
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <label htmlFor="prop-salesGroup" className="block text-xs font-medium">Sales Group</label>
+                  <label htmlFor="prop-salesGroup" className="block text-xs font-medium">Sales Group{lockMark(lockActiveFields)}</label>
                   {isProspect && (
                     <select
                       aria-label="Company for Prospect terms"
                       data-testid="select-prospect-company"
-                      disabled={isOrderLocked}
+                      disabled={lockActiveFields}
                       value={effectiveCompanyCode}
                       onChange={(e) => updateDetail("companyCode", e.target.value)}
                       className="rounded-sm border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-mono text-foreground disabled:cursor-not-allowed disabled:opacity-60"
@@ -1463,7 +1511,7 @@ export default function ProposalDetailPage() {
                   <select
                     aria-label="Select Sales Group"
                     data-testid="select-prospect-salesgroup"
-                    disabled={isOrderLocked || salesGroupsQuery.isLoading || !(salesGroupsQuery.data?.salesGroups.length ?? 0)}
+                    disabled={lockActiveFields || salesGroupsQuery.isLoading || !(salesGroupsQuery.data?.salesGroups.length ?? 0)}
                     value={details.salesGroup ?? ""}
                     onChange={(e) => updateDetail("salesGroup", e.target.value)}
                     className={`${inputClass} mb-1.5 cursor-pointer bg-muted/30 text-xs disabled:cursor-not-allowed disabled:opacity-70`}
@@ -1489,17 +1537,18 @@ export default function ProposalDetailPage() {
                 <input
                   id="prop-salesGroup"
                   data-testid="input-sales-group"
-                  readOnly={isOrderLocked || isProspect}
+                  readOnly={lockActiveFields || isProspect}
+                  disabled={lockActiveFields}
                   value={details.salesGroup ?? ""}
-                  onChange={(e) => updateDetail("salesGroup", e.target.value)}
+                  onChange={(e) => { if (!lockActiveFields) updateDetail("salesGroup", e.target.value); }}
                   placeholder={isProspect ? "Selected from Sales Group list" : "Pulled from opportunity"}
-                  className={`${inputClass} ${isOrderLocked || isProspect ? "bg-muted/30 text-muted-foreground" : ""}`}
+                  className={`${inputClass} ${lockActiveFields || isProspect ? "bg-muted/30 text-muted-foreground" : ""} disabled:cursor-not-allowed`}
                 />
               </div>
 
               {/* Row 6: Payment Terms | Ship Method */}
               <div>
-                <label htmlFor="prop-paymentTerms" className="mb-1 block text-xs font-medium">Payment Terms</label>
+                <label htmlFor="prop-paymentTerms" className="mb-1 block text-xs font-medium">Payment Terms{lockMark(isOrderLocked || isCustomerAccount)}</label>
                 {isCustomerAccount ? (
                   <input
                     id="prop-paymentTerms"
@@ -1515,7 +1564,7 @@ export default function ProposalDetailPage() {
                 )}
               </div>
               <div>
-                <label htmlFor="prop-shipMethod" className="mb-1 block text-xs font-medium">Ship Method</label>
+                <label htmlFor="prop-shipMethod" className="mb-1 block text-xs font-medium">Ship Method{lockMark(isOrderLocked || isCustomerAccount)}</label>
                 {isCustomerAccount ? (
                   <input
                     id="prop-shipMethod"
@@ -1533,7 +1582,7 @@ export default function ProposalDetailPage() {
 
               {/* Row 7: Delivery Terms | Named Place */}
               <div>
-                <label htmlFor="prop-deliveryTerms" className="mb-1 block text-xs font-medium">Delivery Terms</label>
+                <label htmlFor="prop-deliveryTerms" className="mb-1 block text-xs font-medium">Delivery Terms{lockMark(isOrderLocked || isCustomerAccount)}</label>
                 {isCustomerAccount ? (
                   <input
                     id="prop-deliveryTerms"
@@ -1549,7 +1598,7 @@ export default function ProposalDetailPage() {
                 )}
               </div>
               <div>
-                <label htmlFor="prop-namedPlace" className="mb-1 block text-xs font-medium">Named Place</label>
+                <label htmlFor="prop-namedPlace" className="mb-1 block text-xs font-medium">Named Place{lockMark(isOrderLocked)}</label>
                 <input
                   id="prop-namedPlace"
                   readOnly={isOrderLocked}
@@ -1561,7 +1610,7 @@ export default function ProposalDetailPage() {
 
               {/* Row 8: Customer Reference / RFQ | End User */}
               <div>
-                <label htmlFor="prop-customerReference" className="mb-1 block text-xs font-medium">Customer Reference / RFQ</label>
+                <label htmlFor="prop-customerReference" className="mb-1 block text-xs font-medium">Customer Reference / RFQ{lockMark(isOrderLocked)}</label>
                 <input
                   id="prop-customerReference"
                   readOnly={isOrderLocked}
@@ -1571,7 +1620,7 @@ export default function ProposalDetailPage() {
                 />
               </div>
               <div>
-                <label htmlFor="prop-endUser" className="mb-1 block text-xs font-medium">End User</label>
+                <label htmlFor="prop-endUser" className="mb-1 block text-xs font-medium">End User{lockMark(isOrderLocked)}</label>
                 <input
                   id="prop-endUser"
                   readOnly={isOrderLocked}
@@ -1583,7 +1632,7 @@ export default function ProposalDetailPage() {
 
               {/* Row 8b: Requested Ship Date | Confirmed Ship Date */}
               <div>
-                <label htmlFor="prop-requestedShipDate" className="mb-1 block text-xs font-medium">Requested Ship Date</label>
+                <label htmlFor="prop-requestedShipDate" className="mb-1 block text-xs font-medium">Requested Ship Date{lockMark(isOrderLocked)}</label>
                 <input
                   id="prop-requestedShipDate"
                   data-testid="input-proposal-requestedShipDate"
@@ -1596,7 +1645,7 @@ export default function ProposalDetailPage() {
                 />
               </div>
               <div>
-                <label htmlFor="prop-confirmedShipDate" className="mb-1 block text-xs font-medium">Confirmed Ship Date</label>
+                <label htmlFor="prop-confirmedShipDate" className="mb-1 block text-xs font-medium">Confirmed Ship Date{lockMark(isOrderLocked)}</label>
                 <input
                   id="prop-confirmedShipDate"
                   data-testid="input-proposal-confirmedShipDate"
@@ -1611,7 +1660,7 @@ export default function ProposalDetailPage() {
 
               {/* Row 9: Sales Pool | Machine Type | Payment Method */}
               <div>
-                <label htmlFor="prop-salesPool" className="mb-1 block text-xs font-medium">Sales Pool</label>
+                <label htmlFor="prop-salesPool" className="mb-1 block text-xs font-medium">Sales Pool{lockMark(true)}</label>
                 <input
                   id="prop-salesPool"
                   data-testid="input-sales-pool"
@@ -1645,7 +1694,7 @@ export default function ProposalDetailPage() {
                 const machineTypeValue = machineTypes.join(", ");
                 return (
                   <div>
-                    <label htmlFor="prop-machineType" className="mb-1 block text-xs font-medium">Machine Type</label>
+                    <label htmlFor="prop-machineType" className="mb-1 block text-xs font-medium">Machine Type{lockMark(true)}</label>
                     <input
                       id="prop-machineType"
                       data-testid="input-machine-type"
@@ -1658,26 +1707,27 @@ export default function ProposalDetailPage() {
                 );
               })()}
               <div>
-                <label htmlFor="prop-paymentMethod" className="mb-1 block text-xs font-medium">Payment Method</label>
-                {renderProspectTermSelect("paymentMethod", "methodofpayment", "Payment Method")}
+                <label htmlFor="prop-paymentMethod" className="mb-1 block text-xs font-medium">Payment Method{lockMark(lockActiveFields)}</label>
+                {!lockActiveFields && renderProspectTermSelect("paymentMethod", "methodofpayment", "Payment Method")}
                 <input
                   id="prop-paymentMethod"
                   data-testid="input-payment-method"
-                  readOnly={isOrderLocked || isProspect}
+                  readOnly={lockActiveFields || isProspect}
+                  disabled={lockActiveFields}
                   value={details.paymentMethod ?? ""}
-                  onChange={(e) => updateDetail("paymentMethod", e.target.value)}
+                  onChange={(e) => { if (!lockActiveFields) updateDetail("paymentMethod", e.target.value); }}
                   placeholder={isProspect ? "Selected from Payment Method list" : "—"}
-                  className={`${inputClass} ${isOrderLocked || isProspect ? "bg-muted/30 text-muted-foreground" : ""}`}
+                  className={`${inputClass} ${lockActiveFields || isProspect ? "bg-muted/30 text-muted-foreground" : ""} disabled:cursor-not-allowed`}
                 />
               </div>
 
               {/* Row 10: Terms Warranty */}
               <div className="sm:col-span-2">
-                <label htmlFor="prop-warrantyTerms" className="mb-1 block text-xs font-medium">Terms Warranty</label>
+                <label htmlFor="prop-warrantyTerms" className="mb-1 block text-xs font-medium">Terms Warranty{lockMark(lockActiveFields)}</label>
                 <select
                   id="prop-warrantyTerms"
                   data-testid="input-proposal-warrantyTerms"
-                  disabled={isOrderLocked}
+                  disabled={lockActiveFields}
                   value={details.warrantyTerms?.trim() || warrantyTermsFromUsUkIn(details.companyCode)}
                   onChange={(e) => updateDetail("warrantyTerms", e.target.value)}
                   className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
@@ -1692,20 +1742,20 @@ export default function ProposalDetailPage() {
               {/* Row 11: Warranty Period */}
               <div className="sm:col-span-2 rounded-sm border border-border bg-muted/15 p-3.5" data-testid="section-warranty-period">
                 <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Warranty Period
+                  Warranty Period{lockMark(lockActiveFields)}
                 </p>
                 <div role="radiogroup" aria-label="Warranty Period" className="space-y-3">
                   {WARRANTY_PERIOD_OPTIONS.map((opt) => {
                     const selected = (details.warrantyPeriod?.trim() || DEFAULT_WARRANTY_PERIOD) === opt.value;
                     return (
-                      <label key={opt.value} className={`flex items-start gap-2.5 ${isOrderLocked ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}>
+                      <label key={opt.value} className={`flex items-start gap-2.5 ${lockActiveFields ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}>
                         <input
                           type="radio"
                           name="proposal-warranty-period"
                           value={opt.value}
                           checked={selected}
-                          disabled={isOrderLocked}
-                          onChange={() => updateDetail("warrantyPeriod", opt.value)}
+                          disabled={lockActiveFields}
+                          onChange={() => { if (!lockActiveFields) updateDetail("warrantyPeriod", opt.value); }}
                           data-testid={`radio-warranty-${opt.months}m`}
                           className="mt-0.5 h-4 w-4 cursor-pointer accent-primary disabled:cursor-not-allowed"
                         />
@@ -1727,20 +1777,20 @@ export default function ProposalDetailPage() {
               {/* Row 12: Shipping Documents */}
               <div className="sm:col-span-2 rounded-sm border border-border bg-muted/15 p-3.5" data-testid="section-proposal-shipping-documents">
                 <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Shipping Documents
+                  Shipping Documents{lockMark(lockActiveFields)}
                 </p>
                 <div role="group" aria-label="Shipping Documents" className="grid gap-2 sm:grid-cols-2">
                   {SHIPPING_DOCUMENT_OPTIONS.map((doc) => {
                     const selectedDocs = normalizeShippingDocuments(details.shippingDocuments);
                     const checked = selectedDocs.includes(doc);
                     return (
-                      <label key={doc} className={`flex items-center gap-2.5 text-sm font-medium text-foreground ${isOrderLocked ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}>
+                      <label key={doc} className={`flex items-center gap-2.5 text-sm font-medium text-foreground ${lockActiveFields ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}>
                         <input
                           type="checkbox"
                           checked={checked}
-                          disabled={isOrderLocked}
+                          disabled={lockActiveFields}
                           onChange={() => {
-                            if (isOrderLocked) return;
+                            if (lockActiveFields) return;
                             setDetails((prev) =>
                               prev
                                 ? { ...prev, shippingDocuments: toggleShippingDocument(prev.shippingDocuments, doc) }
@@ -1761,11 +1811,11 @@ export default function ProposalDetailPage() {
 
               {/* Row 13: Bank Document | Letter of Credit */}
               <div>
-                <label htmlFor="prop-bankDocument" className="mb-1 block text-xs font-medium">Bank Document</label>
+                <label htmlFor="prop-bankDocument" className="mb-1 block text-xs font-medium">Bank Document{lockMark(lockActiveFields)}</label>
                 <select
                   id="prop-bankDocument"
                   data-testid="input-proposal-bankDocument"
-                  disabled={isOrderLocked}
+                  disabled={lockActiveFields}
                   value={details.bankDocument?.trim() || DEFAULT_BANK_DOCUMENT}
                   onChange={(e) => updateDetail("bankDocument", e.target.value)}
                   className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
@@ -1776,11 +1826,11 @@ export default function ProposalDetailPage() {
                 </select>
               </div>
               <div>
-                <label htmlFor="prop-letterOfCredit" className="mb-1 block text-xs font-medium">Letter of Credit</label>
+                <label htmlFor="prop-letterOfCredit" className="mb-1 block text-xs font-medium">Letter of Credit{lockMark(lockActiveFields)}</label>
                 <select
                   id="prop-letterOfCredit"
                   data-testid="input-proposal-letterOfCredit"
-                  disabled={isOrderLocked}
+                  disabled={lockActiveFields}
                   value={details.letterOfCredit?.trim() || DEFAULT_LETTER_OF_CREDIT}
                   onChange={(e) => updateDetail("letterOfCredit", e.target.value)}
                   className={`${inputClass} disabled:cursor-not-allowed disabled:bg-muted/30 disabled:text-muted-foreground`}
@@ -1830,7 +1880,7 @@ export default function ProposalDetailPage() {
                     </p>
                   )}
                 </div>
-                {!isOrderLocked && (
+                {!lockActiveFields && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1876,7 +1926,7 @@ export default function ProposalDetailPage() {
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {CUSTOMER_ADDRESS_FIELDS.map((field) => (
                   <div key={field.key} className={field.span ? "sm:col-span-2" : undefined}>
-                    <label htmlFor={`cust-${field.key}`} className="mb-1 block text-xs font-medium">{field.label}</label>
+                    <label htmlFor={`cust-${field.key}`} className="mb-1 block text-xs font-medium">{field.label}{lockMark(lockBillingAddressFields)}</label>
                     <input
                       id={`cust-${field.key}`}
                       readOnly={lockBillingAddressFields}
@@ -1887,7 +1937,7 @@ export default function ProposalDetailPage() {
                   </div>
                 ))}
                 <div>
-                  <label htmlFor="billing-location-id" className="mb-1 block text-xs font-medium">Location ID</label>
+                  <label htmlFor="billing-location-id" className="mb-1 block text-xs font-medium">Location ID{lockMark(true)}</label>
                   <input
                     id="billing-location-id"
                     data-testid="input-billing-location-id"
@@ -1982,6 +2032,7 @@ export default function ProposalDetailPage() {
                       <label htmlFor={`shipping-${field.key}`} className="mb-1 block text-xs font-medium">
                         {field.label}
                         {field.required && status === "ordered" && <span className="text-destructive"> *</span>}
+                        {lockMark(lockShippingAddressFields)}
                       </label>
                       <input
                         id={`shipping-${field.key}`}
@@ -1998,7 +2049,7 @@ export default function ProposalDetailPage() {
                   );
                 })}
                 <div>
-                  <label htmlFor="shipping-location-id" className="mb-1 block text-xs font-medium">Location ID</label>
+                  <label htmlFor="shipping-location-id" className="mb-1 block text-xs font-medium">Location ID{lockMark(true)}</label>
                   <input
                     id="shipping-location-id"
                     data-testid="input-shipping-location-id"
@@ -2055,6 +2106,7 @@ export default function ProposalDetailPage() {
                     <th className="px-4 py-2.5">Item Number</th>
                     <th className="px-4 py-2.5">Description</th>
                     <th className="px-4 py-2.5 text-right">Qty</th>
+                    <th className="px-4 py-2.5 text-right">Unit Price</th>
                     <th className="px-4 py-2.5 text-center">Optional</th>
                   </tr>
                 </thead>
@@ -2076,8 +2128,18 @@ export default function ProposalDetailPage() {
                         {item.etoRequestNumber && (
                           <div className="text-xs text-muted-foreground">ETO Request #: {item.etoRequestNumber}</div>
                         )}
+                        {item.leadTime?.trim() && (
+                          <div className="text-xs text-muted-foreground" data-testid={`line-lead-time-${idx}`}>Lead time: {item.leadTime}</div>
+                        )}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono tabular-nums">{item.quantity}</td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap" data-testid={`line-unit-price-${idx}`}>
+                        {(() => {
+                          const region = PRICE_LIST_REGION[proposal.priceListId];
+                          const price = region ? item.prices?.[region] : null;
+                          return typeof price === "number" ? formatCurrency(price, currencyFor(region, item.prices)) : <span className="text-muted-foreground">TBC</span>;
+                        })()}
+                      </td>
                       <td className="px-4 py-2.5 text-center text-muted-foreground">{item.optional ? "Yes" : "—"}</td>
                     </tr>
                   ))}
@@ -2091,12 +2153,7 @@ export default function ProposalDetailPage() {
         {/* RIGHT 1/3: Revisions, Attachments, Sales Notes */}
         <div className="space-y-6">
           {/* ETO requests for this proposal (from the ETO Request app) */}
-          <ProposalEtoRequests
-            proposalNumber={proposal.proposalNumber}
-            proposalId={proposalId}
-            canAttach={!isOrderLocked && !(auth.status === "signed-in" && auth.user.access === "read")}
-            onAttached={() => queryClient.invalidateQueries({ queryKey: [...PROPOSALS_QUERY_KEY, "detail", proposalId] })}
-          />
+          <ProposalEtoRequests proposalNumber={proposal.proposalNumber} />
           {/* Revision History */}
           <section data-testid="proposal-revisions-section" className="rounded-md border border-border bg-card">
             <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3.5">
@@ -2300,9 +2357,35 @@ export default function ProposalDetailPage() {
                 {proposal.notes.map((note) => (
                   <li key={note.rowid} data-testid={`proposal-note-${note.rowid}`} className="px-4 py-3">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs text-foreground whitespace-pre-wrap break-words flex-1">
-                        {note.details?.trim() ? note.details : note.salesOrderNoteId}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs text-foreground whitespace-pre-wrap break-words">
+                          {note.details?.trim() ? note.details : note.salesOrderNoteId}
+                        </p>
+                        {(note.notesType?.trim() || note.restrictions?.trim()) && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            {note.notesType?.trim() && (
+                              <span
+                                data-testid={`proposal-note-type-${note.rowid}`}
+                                className="inline-flex items-center rounded-sm border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-foreground"
+                              >
+                                {note.notesType}
+                              </span>
+                            )}
+                            {note.restrictions?.trim() && (
+                              <span
+                                data-testid={`proposal-note-restrictions-${note.rowid}`}
+                                className={`inline-flex items-center rounded-sm border px-1.5 py-0.5 text-[10px] font-medium ${
+                                  note.restrictions.trim().toLowerCase() === "external"
+                                    ? "border-emerald-600/30 bg-emerald-600/10 text-emerald-800"
+                                    : "border-amber-600/30 bg-amber-600/10 text-amber-800"
+                                }`}
+                              >
+                                {note.restrictions}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                       {!isOrderLocked && (
                         <div className="flex shrink-0 items-center gap-1">
                           <button
@@ -2702,7 +2785,9 @@ export default function ProposalDetailPage() {
       {finalizeOpen && details && (
         <FinalizeAcceptDialog
           proposal={proposal}
-          details={details}
+          // The Selling Entity comes from the linked opportunity (as for the Order Agency Sheet button), so an Agent
+          // proposal always gets its Order Agency Sheet attached at Finalize & Accept, even if the saved details lack it.
+          details={effectiveSellingEntity != null ? { ...details, sellingEntity: effectiveSellingEntity } : details}
           uploadedBy={user?.name ?? details.preparedBy ?? null}
           onClose={() => setFinalizeOpen(false)}
           onCompleted={(updated, poCount) => {
@@ -2918,7 +3003,11 @@ export default function ProposalDetailPage() {
       )}
 
       {viewingSnapshot && viewingModel && (
-        <QuoteDocumentViewer title={viewingSnapshot.title} onClose={() => setViewingSnapshot(null)}>
+        <QuoteDocumentViewer
+          title={viewingSnapshot.title}
+          documentTitle={proposalPdfBaseName(viewingSnapshot.proposalNumber, viewingSnapshot.revisionId, viewingSnapshot.accepted)}
+          onClose={() => setViewingSnapshot(null)}
+        >
           <QuoteDocument model={viewingModel} details={viewingSnapshot.details} priceListLabel={viewingSnapshot.priceListLabel} accepted={viewingSnapshot.accepted} revisionNumber={viewingSnapshot.revisionId} />
           <style>{`@page { size: ${viewingSnapshot.details.paperSize === "a4" ? "A4" : "letter"}; margin: 14mm 13mm 16mm;
             @bottom-left { content: "tiniusolsen.com"; color: #ff2f33; font: 7.5pt Inter, Arial, sans-serif; }

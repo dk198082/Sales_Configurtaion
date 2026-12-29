@@ -9,6 +9,7 @@ import { isImpactFamily, isNotcherFamily, PLAS_IMPAC, type ImpactFamily } from "
 import { isChamberCategory, type ChamberCategory, isExtensometerPage, type ExtensometerPage, isHdtToolingPage, type HdtToolingPage, isVectorStage, type VectorStage } from "./quote-tooling";
 import { isMetalImpactStage, type MetalImpactStage } from "./quote-metal-impact";
 import { isPlasticToolingOption, type PlasticToolingOption } from "./quote-plastic-tooling";
+import { isHardnessSubclass, isHardnessToolingOption, type HardnessSubclass, type HardnessToolingOption } from "./quote-hardness";
 import { isMfiCategory, isMfiSc2, type MfiCategory, type MfiSc2 } from "./quote-mfi-tooling";
 import { isModelToolingSc2 } from "./quote-model-tooling";
 import { isCustomItem } from "./quote-custom-items";
@@ -50,6 +51,10 @@ export type QuoteItemSource =
       system: { quoteType: "new-system"; classification1: "MFI"; classification3: string } }
   | { kind: "tooling"; group: "plastics-impact"; page: PlasticToolingOption;
       system: { quoteType: "new-system"; classification1: "Plas-Impac"; classification3: ImpactFamily } }
+  | { kind: "tooling"; group: "hardness-force-range";
+      system: { quoteType: "new-system"; classification1: "Hardness"; classification3: HardnessSubclass } }
+  | { kind: "tooling"; group: "hardness-tooling"; page: HardnessToolingOption;
+      system: { quoteType: "new-system"; classification1: "Hardness"; classification3: HardnessSubclass } }
   | { kind: "software"; step?: SoftwareCatalogStepId; system?: QuoteSystemContext }
   | { kind: "service"; system?: QuoteSystemContext }
   | ({ kind: "machine"; classification1: string; impactFamily?: ImpactFamily } & QuoteSystemContext);
@@ -79,6 +84,12 @@ export function isQuoteItemSource(value: unknown): value is QuoteItemSource {
     (source.kind === "tooling" && source.group === "plastics-impact" && isPlasticToolingOption(source.page) &&
       isSystemContext(source.system) && source.system.quoteType === "new-system" && source.system.classification1 === "Plas-Impac" &&
       isImpactFamily(source.system.classification3)) ||
+    (source.kind === "tooling" && source.group === "hardness-force-range" &&
+      isSystemContext(source.system) && source.system.quoteType === "new-system" && source.system.classification1 === "Hardness" &&
+      isHardnessSubclass(source.system.classification3)) ||
+    (source.kind === "tooling" && source.group === "hardness-tooling" && isHardnessToolingOption(source.page) &&
+      isSystemContext(source.system) && source.system.quoteType === "new-system" && source.system.classification1 === "Hardness" &&
+      isHardnessSubclass(source.system.classification3)) ||
     (source.kind === "tooling" && source.group === "torsion" &&
       isSystemContext(source.system) && source.system.quoteType === "new-system" && source.system.classification1 === "Torsion" &&
       typeof source.system.classification3 === "string" && source.system.classification3.length > 0) ||
@@ -117,6 +128,8 @@ export type QuoteItem = {
   displayItemNumber?: string;
   /** Optional ETO Request Number associated with an ETO line. */
   etoRequestNumber?: string;
+  /** Lead time of an ETO line, from the ETO app's ART final output (e.g. "12 weeks"). */
+  leadTime?: string;
   description: string;
   configurationCode: string | null;
   configurationName: string | null;

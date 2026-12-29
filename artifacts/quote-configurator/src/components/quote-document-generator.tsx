@@ -13,6 +13,7 @@ import {
 } from "@/lib/quote-document";
 import { PROPOSALS_QUERY_KEY, saveProposal } from "@/lib/proposals-api";
 import { setConfiguratorReturnHref } from "@/lib/proposal-draft-session";
+import { proposalPdfBaseName } from "@/lib/quote-document-pdf";
 import { useWorkingAs } from "@/hooks/use-working-as";
 
 function loadDetails(priceListId: PriceListId): QuoteDocumentDetails {
@@ -299,6 +300,7 @@ export function QuoteDocumentGenerator({ items, layout, priceListId, priceListLa
 
       {viewing && details && model && <QuoteDocumentViewer
         title="Proposal Document"
+        documentTitle={proposalPdfBaseName(details.quoteNumber, savedRevisionId)}
         onClose={() => setViewing(false)}
         onEdit={() => { setViewing(false); openForm(); }}
         saveWarning={saveWarning}
@@ -315,12 +317,13 @@ export function QuoteDocumentGenerator({ items, layout, priceListId, priceListLa
   );
 }
 
-export function QuoteDocumentViewer({ children, onClose, onEdit, saveWarning = false, title = "Proposal Document", saveStatus, saveStatusKind, onRetrySave }: {
+export function QuoteDocumentViewer({ children, onClose, onEdit, saveWarning = false, title = "Proposal Document", documentTitle, saveStatus, saveStatusKind, onRetrySave }: {
   children: ReactNode;
   onClose: () => void;
   onEdit?: () => void;
   saveWarning?: boolean;
   title?: string;
+  documentTitle?: string;
   saveStatus?: string;
   saveStatusKind?: "saving" | "saved" | "error";
   onRetrySave?: () => void;
@@ -329,8 +332,11 @@ export function QuoteDocumentViewer({ children, onClose, onEdit, saveWarning = f
   const close = useRef(onClose);
   close.current = onClose;
   const [printing, setPrinting] = useState(false);
+  const resolvedDocumentTitle = documentTitle?.trim().replace(/\.pdf$/i, "") || undefined;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
+    const previousTitle = document.title;
+    if (resolvedDocumentTitle) document.title = resolvedDocumentTitle;
     document.body.classList.add("qd-printing");
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -338,12 +344,13 @@ export function QuoteDocumentViewer({ children, onClose, onEdit, saveWarning = f
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close.current(); };
     window.addEventListener("keydown", onKey);
     return () => {
+      document.title = previousTitle;
       document.body.classList.remove("qd-printing");
       document.body.style.overflow = overflow;
       window.removeEventListener("keydown", onKey);
       previous?.focus?.();
     };
-  }, []);
+  }, [resolvedDocumentTitle]);
 
   async function print() {
     setPrinting(true);
@@ -362,6 +369,7 @@ export function QuoteDocumentViewer({ children, onClose, onEdit, saveWarning = f
         }),
       );
     } catch { /* Proceed to print even if an image fails to decode. */ }
+    if (resolvedDocumentTitle) document.title = resolvedDocumentTitle;
     setPrinting(false);
     window.print();
   }

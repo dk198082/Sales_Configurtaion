@@ -15,6 +15,7 @@ import {
   proposalPriceListFor,
 } from "../lib/opportunity-columns";
 import { signedInUser } from "../middlewares/auth";
+import { coordinatorTeam } from "../lib/coordinators";
 
 /**
  * Open opportunities read from the CRM view crm.vw_open_opportunities.
@@ -302,6 +303,23 @@ function appendGlobalSearch(where: string, search: string, params: unknown[]): s
  * and surrounding spaces. Without sign-in (development), the ownerEmail / ownerName sent by the page are used.
  * Returns a SQL condition on the view's own columns, or null when mine=1 was not asked for.
  */
+/**
+ * Coordinators only ever see their team's opportunities (owner email in the team, else owner name), whatever the
+ * screen asks; everyone else gets the "mine" rule below when the screen asks for it.
+ */
+async function ownerCondition(req: { query: Record<string, unknown> }, res: Parameters<typeof signedInUser>[0], r: Resolved, params: unknown[]): Promise<string | null> {
+  const team = await coordinatorTeam(signedInUser(res));
+  if (!team) return mineCondition(req, res, r, params);
+  const add = (value: unknown) => { params.push(value); return `$${params.length}`; };
+  const parts: string[] = [];
+  const emails = add(team.emails);
+  for (const expr of r.ownerEmailExpressions) parts.push(`lower(trim(coalesce(${expr}, ''))) = any(${emails}::text[])`);
+  if (team.names.length && r.expressions.owner !== "null::text") {
+    parts.push(`lower(regexp_replace(trim(coalesce(${r.expressions.owner}, '')), '\\s+', ' ', 'g')) = any(${add(team.names)}::text[])`);
+  }
+  return parts.length ? `(${parts.join(" or ")})` : "false";
+}
+
 function mineCondition(req: { query: Record<string, unknown> }, res: Parameters<typeof signedInUser>[0], r: Resolved, params: unknown[]): string | null {
   if (String(req.query.mine ?? "") !== "1") return null;
   const user = signedInUser(res);
@@ -328,7 +346,7 @@ router.get("/opportunities", async (req, res) => {
     const filters = parseFilters(req.query.columnFilters);
     const search = typeof req.query.search === "string" ? req.query.search : "";
     const params: unknown[] = [];
-    const mine = mineCondition(req, res, r, params);
+    const mine = await ownerCondition(req, res, r, params);
     const inner = mine ? `where ${mine}` : "";
     const where = appendGlobalSearch(buildWhere(filters, params), search, params);
     params.push(pageSize, (page - 1) * pageSize);
@@ -359,7 +377,7 @@ router.get("/opportunities/export", async (req, res) => {
     const filters = parseFilters(req.query.columnFilters);
     const search = typeof req.query.search === "string" ? req.query.search : "";
     const params: unknown[] = [];
-    const mine = mineCondition(req, res, r, params);
+    const mine = await ownerCondition(req, res, r, params);
     const where = appendGlobalSearch(buildWhere(filters, params), search, params);
     const result = await crmPool.query(
       `select o.* from (select ${selectList(r)} from ${r.viewRef} ${mine ? `where ${mine}` : ""}) o ${where} order by o."topic" asc nulls last, o."id" asc limit 5000`,
@@ -438,7 +456,7 @@ router.get("/opportunities/summary", async (req, res) => {
     const r = await resolve();
     const params: unknown[] = [];
     // mine=1: the signed-in user's opportunities (email or name, see mineCondition); owner= is still accepted.
-    const mine = mineCondition(req, res, r, params);
+    const mine = await ownerCondition(req, res, r, params);
     const owner = typeof req.query.owner === "string" ? req.query.owner.trim() : "";
     if (!mine && owner) params.push(owner);
     const whereClause = mine ? `where ${mine}` : owner ? `where lower(trim(coalesce(${r.expressions.owner}, ''))) = lower($1)` : "";

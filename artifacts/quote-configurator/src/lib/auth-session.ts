@@ -10,7 +10,10 @@ export type SignedInUser = {
   id: number;
   name: string;
   email: string;
-  role: "admin" | "sales";
+  /** admin: everything; manager (Sales Manager): sees every RM's opportunities and proposals, no master data; sales. */
+  role: "admin" | "manager" | "coordinator" | "sales";
+  /** Coordinator 1 or 2, for role "coordinator". */
+  coordinatorGroup?: 1 | 2 | null;
   /** Admin Console level for the Sales Configurator: "read" = Read Only, "write" = Read / Write. */
   access: "read" | "write";
   workerRoles: string[];

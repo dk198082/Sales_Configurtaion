@@ -85,14 +85,28 @@ function appendCanvasPages(
   return isFirstPage;
 }
 
-export function acceptedProposalPdfFileName(proposalNumber: string, revisionId: number): string {
+export function proposalPdfBaseName(proposalNumber: string, revisionId: number, accepted = false): string {
   const clean = proposalNumber.trim().replace(/[\\/:*?"<>|\s]+/g, "-") || "Proposal";
-  return `${clean}-Rev${revisionId}-ACCEPTED.pdf`;
+  const rev = Number.isFinite(revisionId) && revisionId > 0 ? Math.floor(revisionId) : 1;
+  return accepted ? `${clean}-Rev${rev}-ACCEPTED` : `${clean}-Rev${rev}`;
+}
+
+export function proposalPdfFileName(proposalNumber: string, revisionId: number, accepted = false): string {
+  return `${proposalPdfBaseName(proposalNumber, revisionId, accepted)}.pdf`;
+}
+
+export function acceptedProposalPdfFileName(proposalNumber: string, revisionId: number): string {
+  return proposalPdfFileName(proposalNumber, revisionId, true);
+}
+
+export function orderAgencySheetBaseName(proposalNumber: string, revisionId: number): string {
+  const clean = proposalNumber.trim().replace(/[\\/:*?"<>|\s]+/g, "-") || "Proposal";
+  const rev = Number.isFinite(revisionId) && revisionId > 0 ? Math.floor(revisionId) : 1;
+  return `${clean}-Rev${rev}-Order-Agency-Sheet`;
 }
 
 export function orderAgencySheetPdfFileName(proposalNumber: string, revisionId: number): string {
-  const clean = proposalNumber.trim().replace(/[\\/:*?"<>|\s]+/g, "-") || "Proposal";
-  return `${clean}-Rev${revisionId}-Order-Agency-Sheet.pdf`;
+  return `${orderAgencySheetBaseName(proposalNumber, revisionId)}.pdf`;
 }
 
 export async function generateProposalPdfFile({

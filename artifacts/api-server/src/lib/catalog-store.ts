@@ -1,9 +1,10 @@
 import { getAzureCrmPool, type Part, type PartPrice } from "@workspace/db";
+import { HARDNESS_EXCLUDED_ITEMS } from "./hardness-parts";
 
 const CATALOG_TTL_MS = 5 * 60 * 1000;
 const CATALOG_PRICE_YEAR = Number(process.env.CATALOG_PRICE_YEAR || 2027);
 
-/** Retired protective-screen parts explicitly excluded from the active catalog. */
+/** Retired parts explicitly excluded from the active catalog (Product Database & Configurator). */
 const EXCLUDED_ITEM_NUMBERS = new Set([
   "99-999-1092",
   "99-999-1092/1",
@@ -12,6 +13,7 @@ const EXCLUDED_ITEM_NUMBERS = new Set([
   "99-999-1093/1",
   "99-SP-S678",
   "99-SP-S678/1",
+  ...HARDNESS_EXCLUDED_ITEMS,
 ]);
 
 export type CatalogSnapshot = {

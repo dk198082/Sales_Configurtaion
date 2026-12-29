@@ -214,7 +214,7 @@ export function QuotePreviousProposalSelectStep({
   storageError: boolean;
   onLoaded: (proposal: ProposalDetail, items: QuoteItem[]) => void;
 }) {
-  const { user, isAdmin } = useWorkingAs();
+  const { user, canSeeAll: isAdmin } = useWorkingAs();
   const { quote, priceListId } = useQuoteDraft();
   const salesOwner = !isAdmin && user ? user.name.trim() : undefined;
 

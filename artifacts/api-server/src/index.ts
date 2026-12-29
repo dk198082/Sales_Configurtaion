@@ -5,7 +5,7 @@ import { startPictureSync } from "./lib/sharepoint-images";
 import { missingProductionSettings } from "./lib/settings-check";
 import { seedInitialSoftwarePackage } from "./lib/software-packages";
 import { seedRequestedSoftwarePackages } from "./lib/seed-software-packages";
-import { seedInitialPartPlacements, seedComputerPartPlacements, seedChamberPartPlacements, seedExtensometerPartPlacements, syncVectorExtensometerPlacements, seedHdtToolingPlacements, seedHorizontalToolingPlacements, seedMetalImpactPlacements, seedMfiToolingPlacements, seedMiscToolingPlacements, seedPlasticToolingPlacements, seedTorsionToolingPlacements, seedModelToolingPlacements } from "./lib/part-placements";
+import { seedInitialPartPlacements, seedComputerPartPlacements, seedChamberPartPlacements, seedExtensometerPartPlacements, syncVectorExtensometerPlacements, seedHdtToolingPlacements, seedHorizontalToolingPlacements, seedMetalImpactPlacements, seedMfiToolingPlacements, seedMiscToolingPlacements, seedPlasticToolingPlacements, seedTorsionToolingPlacements, seedModelToolingPlacements, seedHardnessPlacements } from "./lib/part-placements";
 
 const rawPort = process.env["PORT"];
 
@@ -46,6 +46,7 @@ const seeds: [string, () => Promise<unknown>][] = [
   ["plastic tooling placements", seedPlasticToolingPlacements],
   ["torsion tooling placements", seedTorsionToolingPlacements],
   ["model tooling placements", seedModelToolingPlacements],
+  ["hardness placements", seedHardnessPlacements],
 ];
 
 /**

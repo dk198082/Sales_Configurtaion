@@ -1,6 +1,7 @@
 import type { MachineQuoteType, QuoteItem, QuoteItemSource } from "./quote-items";
 import { quoteItemSystemNumber } from "./quote-systems";
 import { METAL_IMPACT } from "./quote-metal-impact";
+import { HARDNESS_SYSTEM } from "./quote-hardness";
 
 export const PLAS_IMPAC = "Plas-Impac";
 export const IMPACT_FAMILIES = ["IT503", "IT504"] as const;
@@ -15,6 +16,7 @@ export const isPlasImpacStep = (value: unknown): value is PlasImpacStep => ["not
 /** Impact testers must retain their Notcher question before continuing to tooling. */
 export function machineAddedHref(quoteType: MachineQuoteType, classification1: string | null, classification3: string | null) {
   if (quoteType === "new-system" && classification1 === METAL_IMPACT) return "/quote/concrete-base";
+  if (quoteType === "new-system" && classification1 === HARDNESS_SYSTEM) return "/quote/force-range";
   return quoteType === "new-system" && classification1 === PLAS_IMPAC && isImpactFamily(classification3)
     ? "/quote/notcher" : "/quote/tooling-accessories";
 }

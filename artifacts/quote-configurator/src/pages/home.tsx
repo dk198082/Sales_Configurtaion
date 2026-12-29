@@ -18,6 +18,7 @@ import { PRICE_LIST_REGION } from "@/lib/quote-items";
 import { buildQuoteDocument } from "@/lib/quote-document";
 import { QuoteDocument } from "@/components/quote-document";
 import { QuoteDocumentViewer } from "@/components/quote-document-generator";
+import { proposalPdfBaseName } from "@/lib/quote-document-pdf";
 import { useWorkingAs } from "@/hooks/use-working-as";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OpportunityPickerDialog } from "@/components/opportunity-picker-dialog";
@@ -49,7 +50,7 @@ function formatCurrency(amount: number, currency: string): string {
 
 export default function HomePage() {
   const [, navigate] = useLocation();
-  const { user, isAdmin } = useWorkingAs();
+  const { user, canSeeAll: isAdmin } = useWorkingAs();
   const salesOwner = !isAdmin && user ? user.name.trim() : null;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [viewing, setViewing] = useState<ProposalDetail | null>(null);
@@ -374,6 +375,7 @@ export default function HomePage() {
       {viewing && viewingModel && (
         <QuoteDocumentViewer
           title={`Proposal ${viewing.proposalNumber}`}
+          documentTitle={proposalPdfBaseName(viewing.proposalNumber, viewing.revisionId, viewing.status === "accepted" || viewing.status === "ordered")}
           onClose={() => setViewing(null)}
         >
           <QuoteDocument model={viewingModel} details={viewing.details} priceListLabel={viewing.priceListLabel} accepted={viewing.status === "accepted" || viewing.status === "ordered"} revisionNumber={viewing.revisionId} />

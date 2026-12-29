@@ -12,6 +12,7 @@ export type PartPlacementInputStep = typeof PartPlacementInputStep[keyof typeof 
 export const PartPlacementInputStep = {
   machine: 'machine',
   notcher: 'notcher',
+  'hardness-force-range': 'hardness-force-range',
   tooling: 'tooling',
   'software-license': 'software-license',
   'software-libraries': 'software-libraries',
@@ -50,4 +51,11 @@ export const PartPlacementInputStep = {
   'tooling-sl-series': 'tooling-sl-series',
   'tooling-st-series': 'tooling-st-series',
   'tooling-only-sc2': 'tooling-only-sc2',
+  'tooling-hardness-accessory': 'tooling-hardness-accessory',
+  'tooling-hardness-blocks': 'tooling-hardness-blocks',
+  'tooling-hardness-indenters': 'tooling-hardness-indenters',
+  'tooling-hardness-packing': 'tooling-hardness-packing',
+  'tooling-hardness-software': 'tooling-hardness-software',
+  'tooling-hardness-table': 'tooling-hardness-table',
+  'tooling-hardness-verification': 'tooling-hardness-verification',
 } as const;

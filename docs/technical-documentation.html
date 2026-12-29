@@ -4,20 +4,19 @@
 <meta charset="utf-8" />
 <title>Tinius Olsen Sales Configurator — Technical Documentation</title>
 <style>
-@page {
-  size: Letter;
-  margin: 0.55in 0.55in 0.6in 0.55in;
-}
+@page { size: Letter; margin: 0.5in 0.5in 0.55in 0.5in; }
 * { box-sizing: border-box; }
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: #14221c;
   background: #ffffff;
-  font-size: 9.5pt;
+  font-size: 9.2pt;
   line-height: 1.45;
   margin: 0;
   padding: 0;
 }
+.doc-wrap { max-width: 1020px; margin: 0 auto; padding: 18px 22px 40px; }
+@media print { .doc-wrap { max-width: none; padding: 0; } }
 .cover-band {
   background: #02402b;
   color: #ffffff;
@@ -27,31 +26,17 @@ body {
 }
 .cover-kicker {
   font-size: 7.5pt;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #9ed9be;
   font-weight: 700;
   margin-bottom: 4px;
 }
-.cover-title {
-  font-size: 18pt;
-  font-weight: 700;
-  margin: 0 0 6px;
-  letter-spacing: -0.01em;
-}
-.cover-sub {
-  font-size: 9.5pt;
-  color: #d7efe4;
-  margin: 0 0 8px;
-}
-.cover-meta {
-  font-size: 8pt;
-  color: #a8dcc4;
-  border-top: 1px solid rgba(255,255,255,0.18);
-  padding-top: 7px;
-}
+.cover-title { font-size: 18pt; font-weight: 700; margin: 0 0 6px; letter-spacing: -0.01em; }
+.cover-sub { font-size: 9.5pt; color: #d7efe4; margin: 0 0 8px; }
+.cover-meta { font-size: 8pt; color: #a8dcc4; border-top: 1px solid rgba(255,255,255,0.18); padding-top: 7px; }
 h2 {
-  font-size: 12pt;
+  font-size: 11.8pt;
   font-weight: 700;
   color: #02402b;
   border-bottom: 2px solid #02402b;
@@ -59,127 +44,136 @@ h2 {
   margin: 16px 0 8px;
   page-break-after: avoid;
 }
-h3 {
-  font-size: 10pt;
-  font-weight: 700;
-  color: #0c3b29;
-  margin: 11px 0 4px;
-  page-break-after: avoid;
-}
+h3 { font-size: 10pt; font-weight: 700; color: #0c3b29; margin: 11px 0 4px; page-break-after: avoid; }
+h4 { font-size: 9.2pt; font-weight: 700; color: #164d38; margin: 9px 0 3px; page-break-after: avoid; }
 p { margin: 4px 0 7px; }
 ul, ol { margin: 4px 0 8px 18px; padding: 0; }
 li { margin-bottom: 3px; }
+hr { border: 0; border-top: 1px solid #d5e2dc; margin: 12px 0; }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 8.1pt;
+  background: #eff5f2;
+  color: #0c3b29;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+pre {
+  background: #f5f8f6;
+  border: 1px solid #d5e2dc;
+  border-radius: 5px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  font-size: 7.5pt;
+  line-height: 1.35;
+  page-break-inside: avoid;
+}
+pre code { background: transparent; padding: 0; }
 table {
   width: 100%;
   border-collapse: collapse;
   margin: 7px 0 11px;
-  font-size: 8.3pt;
+  font-size: 8.1pt;
   page-break-inside: auto;
 }
 tr { page-break-inside: avoid; }
 thead { display: table-header-group; }
 th {
-  background: #edf5f1;
+  background: #eaf3ef;
   color: #02402b;
-  text-align: left;
   font-weight: 700;
+  text-align: left;
   padding: 5px 7px;
-  border: 1px solid #c6dcd1;
+  border: 1px solid #c6dad0;
 }
-td {
-  padding: 4.5px 7px;
-  border: 1px solid #d9e5df;
-  vertical-align: top;
-}
-tbody tr:nth-child(even) td { background: #f9fcfa; }
-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 8pt;
-  background: #eef4f1;
-  color: #0b3c29;
-  padding: 1px 4px;
-  border-radius: 3px;
-}
-pre {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 7.7pt;
-  background: #f3f7f5;
-  border: 1px solid #cde0d6;
-  border-left: 3px solid #02402b;
-  padding: 8px 10px;
-  border-radius: 4px;
-  white-space: pre-wrap;
-  line-height: 1.38;
-  margin: 7px 0 10px;
+td { padding: 4.5px 7px; border: 1px solid #d5e2dc; vertical-align: top; }
+tbody tr:nth-child(even) td { background: #fafcfb; }
+.screen-fig {
+  margin: 10px 0 14px;
+  padding: 7px;
+  border: 1px solid #c6dad0;
+  border-radius: 6px;
+  background: #f7faf8;
   page-break-inside: avoid;
 }
-.callout {
-  background: #f2f8f5;
-  border: 1px solid #bdd9cb;
-  border-left: 4px solid #02402b;
+.screen-fig img {
+  display: block;
+  width: 100%;
+  height: auto;
   border-radius: 4px;
+  border: 1px solid #d5e2dc;
+}
+.screen-fig figcaption {
+  margin-top: 5px;
+  font-size: 8pt;
+  color: #3d554a;
+  font-style: italic;
+  text-align: center;
+}
+.callout {
+  border-left: 3.5px solid #02402b;
+  background: #f2f8f5;
+  border-radius: 0 5px 5px 0;
   padding: 8px 11px;
   margin: 8px 0 10px;
   font-size: 8.7pt;
   page-break-inside: avoid;
 }
-.callout-warn {
-  background: #fff8eb;
-  border-color: #f0d090;
-  border-left-color: #c27803;
+.callout-lock {
+  border-left: 3.5px solid #0f766e;
+  background: #f0fdfa;
+  border-radius: 0 5px 5px 0;
+  padding: 8px 11px;
+  margin: 8px 0 10px;
+  font-size: 8.7pt;
+  page-break-inside: avoid;
 }
-.step-flow {
+.flow-strip {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
+  align-items: center;
   margin: 8px 0 12px;
   page-break-inside: avoid;
 }
-.step-pill {
-  background: #edf5f1;
-  border: 1px solid #b5d4c5;
+.flow-pill {
+  background: #eaf3ef;
+  border: 1px solid #b5d3c5;
   color: #02402b;
+  font-weight: 700;
   font-size: 8pt;
-  font-weight: 600;
   padding: 4px 8px;
   border-radius: 4px;
 }
-.step-arrow {
-  color: #5b7c6e;
-  font-weight: 700;
-  align-self: center;
-  font-size: 9pt;
-}
+.flow-arrow { color: #02402b; font-weight: 700; font-size: 9pt; }
 .badge {
   display: inline-block;
-  font-size: 7.2pt;
+  font-size: 7.4pt;
   font-weight: 700;
-  padding: 1px 5px;
-  border-radius: 3px;
-  text-transform: uppercase;
   letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid;
 }
-.badge-green { background: #dff3e8; color: #02402b; border: 1px solid #a9d9c0; }
-.badge-amber { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
-.badge-red { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
-.badge-slate { background: #e2e8f0; color: #334155; border: 1px solid #cbd5e1; }
+.b-draft { background: #f1f5f9; color: #334155; border-color: #94a3b8; }
+.b-active { background: #fef3c7; color: #92400e; border-color: #f59e0b; }
+.b-accepted { background: #d1fae5; color: #065f46; border-color: #10b981; }
+.b-ordered { background: #ccfbf1; color: #115e59; border-color: #0d9488; }
+.b-archived { background: #f3f4f6; color: #4b5563; border-color: #9ca3af; }
 .page-break { page-break-before: always; }
-.footer-note {
-  margin-top: 16px;
-  padding-top: 6px;
-  border-top: 1px solid #d9e5df;
-  font-size: 7.5pt;
-  color: #5a6f65;
-  display: flex;
-  justify-content: space-between;
-}
-body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</style>
+</style>
 </head>
 <body>
-<h1 style='color:#02402b;font-size:18pt;margin:0 0 8px;'>Tinius Olsen Sales Configurator — Technical Documentation</h1>
-<p><em>Last updated: December 22, 2026</em></p>
-<p><strong>Document Scope:</strong> Complete technical reference covering system architecture, Microsoft Entra ID authentication &amp; authorization, Azure Blob Storage, a complete catalog of all operational database tables and external CRM/D365FO views with their full column lists, detailed form-by-form field inventories with exact table/view column mappings, end-to-end functional flows (Agent/Distributor commission pricing, Agent Software Package popup, Customer/AX-mapped address locking, Requested/Confirmed Ship Dates, Order Agency Sheet, ETO integration, Proposal Email delivery, and Bank/LC report pages), and the complete REST API surface.</p>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<div class="doc-wrap">
+  <div class="cover-band">
+    <div class="cover-kicker">TINIUS OLSEN · ENGINEERING &amp; ARCHITECTURE REFERENCE (2027)</div>
+    <h1 class="cover-title">Tinius Olsen Sales Configurator — Technical Documentation</h1>
+    <p class="cover-sub">System Architecture, Database Tables &amp; Views, Field-to-Column Mappings, Ordered Lock Enforcement, F&amp;O OData &amp; Complete REST API</p>
+    <div class="cover-meta">Updated December 23, 2026 · React 19 / Vite · Express 5 / Drizzle ORM · Azure PostgreSQL · Azure Blob · Graph Mail · D365 F&amp;O OData</div>
+  </div>
+  <p><strong>Document Scope:</strong> Complete technical reference covering system architecture, Microsoft Entra ID authentication &amp; authorization, Azure Blob Storage, a complete catalog of all operational database tables and external CRM/D365FO views with their full column lists, detailed form-by-form field inventories with exact table/view column mappings, end-to-end functional flows (Agent/Distributor commission pricing, Agent Software Package popup, Customer/AX-mapped address &amp; commercial term locking, PO parsing &amp; Delivery Address verification, ETO Summary PDF attachment, live <code>crm.contact</code> F&amp;O validation, Ordered/F&amp;O Sales Order permanent read-only lock, Order Agency Sheet, Proposal Email delivery with Sent Email Preview, and Bank/LC report pages), and the complete REST API surface.</p>
+<hr />
 <h2>1. System Architecture Overview</h2>
 <h3>1.1 Monorepo &amp; Technology Stack</h3>
 <table><thead><tr><th>Layer</th><th>Technology</th><th>Location</th></tr></thead><tbody>
@@ -198,31 +192,14 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 </tbody></table>
 <h3>1.2 Database Connection Architecture</h3>
 <p>The backend maintains two logical PostgreSQL pool layers (both pointing to Azure PostgreSQL when <code>AZURE_PG_*</code> secrets are configured, with <code>DATABASE_URL</code> fallback for local app tables), hardened with connection <code>error</code> listeners and TCP keep-alive:</p>
-<ol>
-<li><strong>Primary Application Pool (<code>pool</code> / <code>db</code> in <code>lib/db/src/index.ts</code>)</strong>: Reads and writes all operational tables in schemas <code>d365fo</code>, <code>app</code>, and <code>crm.quote_salesordernotes</code>.</li>
-<li><strong>Azure CRM / D365FO Read-Only Pool (<code>getAzureCrmPool()</code> in <code>lib/db/src/azure-crm.ts</code>)</strong>: Reads live CRM views/tables (<code>crm.<em></code>), D365FO catalog/reference/commission views (<code>d365fo.vw_</em></code>), and CRM helper functions (<code>crm.fn_*</code>). The application <strong>never writes</strong> to read-only CRM/D365FO views or master tables.</li>
-</ol>
+<ol><li><strong>Primary Application Pool (<code>pool</code> / <code>db</code> in <code>lib/db/src/index.ts</code>)</strong>: Reads and writes all operational tables in schemas <code>d365fo</code>, <code>app</code>, and <code>crm.quote_salesordernotes</code>.</li><li><strong>Azure CRM / D365FO Read-Only Pool (<code>getAzureCrmPool()</code> in <code>lib/db/src/azure-crm.ts</code>)</strong>: Reads live CRM views/tables (<code>crm.<em></code>), D365FO catalog/reference/commission views (<code>d365fo.vw_</em></code>), and CRM helper functions (<code>crm.fn_*</code>). The application <strong>never writes</strong> to read-only CRM/D365FO views or master tables.</li></ol>
 <h3>1.3 Authentication, Session &amp; Role Model (Microsoft Entra ID + Admin Console)</h3>
 <p>Sign-in is enforced on every <code>/api/*</code> endpoint except <code>/api/healthz</code>, <code>/api/login</code>, <code>/api/auth/callback</code>, <code>/api/me</code>, and <code>/api/logout</code>:</p>
-<ol>
-<li><strong>Microsoft Entra ID (OIDC + PKCE)</strong>: <code>/api/login</code> redirects to Entra ID (<code>scope: openid profile email</code>); <code>/api/auth/callback</code> exchanges the code server-to-server, validates the ID token (<code>aud</code>, <code>tid</code>, <code>iss</code>, <code>exp</code>, <code>nonce</code>), and resolves the user&#x27;s email and display name.</li>
-<li><strong>Admin Console Access Control</strong>: Calls <code>ADMIN_CONSOLE_URL</code> with <code>ADMIN_CONSOLE_API_KEY</code> for app <code>&quot;Sales Configurator&quot;</code>:</li>
-</ol>
-<ul>
-<li><strong>No access</strong> → sign-in refused.</li>
-<li><strong>Read Only</strong> → <code>access: &quot;read&quot;</code>; permitted to call <code>GET</code>/<code>HEAD</code>/<code>OPTIONS</code> and read-only lookup <code>POST</code> endpoints (<code>/api/parts/commercial-text</code>, <code>/api/part-images/primary</code>, <code>/api/sales-groups/agency-sheet-rates</code>); all mutating calls return <code>403 READ_ONLY</code>.</li>
-<li><strong>Read / Write</strong> → <code>access: &quot;write&quot;</code>; full operational access (proposals, ETO requests, own templates, attachments, email).</li>
-<li><strong>Admin</strong> → <code>access: &quot;write&quot;</code> AND email listed in <code>SALES_CONFIGURATOR_ADMIN_EMAILS</code>; unlocks System Templates, Software Packages, Product Database pictures/locations, catalog refresh, and cross-user visibility.</li>
-</ul>
-<ol>
-<li><strong>User Directory &amp; Worker Roles</strong>: Matches/creates the user in <code>app.app_users</code> by email, and queries <code>d365fo.vw_sales_users</code> for worker roles that determine hidden regional price columns (<code>hiddenRegions</code>) in Product Database.</li>
-<li><strong>PostgreSQL Session Store</strong>: Sessions persist in <code>app.user_sessions</code> via <code>connect-pg-simple</code> (<code>qc.sid</code> HTTP-only rolling 12-hour cookie). <code>requireSignIn</code> binds <code>res.locals.authUser</code> and overwrites client-supplied identity fields (<code>userId</code>, <code>ownerUserId</code>, <code>actingUserId</code>, <code>createdByUserId</code>, <code>uploadedBy</code>) so callers cannot impersonate another user.</li>
-<li><strong>Local Development Fallback</strong>: Setting <code>AUTH_MODE=off</code> outside production re-enables the browser-local <strong>Working as</strong> picker (<code>Bobby Tait</code> default).</li>
-</ol>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<ol><li><strong>Microsoft Entra ID (OIDC + PKCE)</strong>: <code>/api/login</code> redirects to Entra ID (<code>scope: openid profile email</code>); <code>/api/auth/callback</code> exchanges the code server-to-server, validates the ID token (<code>aud</code>, <code>tid</code>, <code>iss</code>, <code>exp</code>, <code>nonce</code>), and resolves the user's email and display name.</li><li><strong>Admin Console Access Control</strong>: Calls <code>ADMIN_CONSOLE_URL</code> with <code>ADMIN_CONSOLE_API_KEY</code> for app <code>&quot;Sales Configurator&quot;</code>:<ul><li><strong>No access</strong> → sign-in refused.</li><li><strong>Read Only</strong> → <code>access: &quot;read&quot;</code>; permitted to call <code>GET</code>/<code>HEAD</code>/<code>OPTIONS</code> and read-only lookup <code>POST</code> endpoints (<code>/api/parts/commercial-text</code>, <code>/api/part-images/primary</code>, <code>/api/sales-groups/agency-sheet-rates</code>); all mutating calls return <code>403 READ_ONLY</code>.</li><li><strong>Read / Write</strong> → <code>access: &quot;write&quot;</code>; full operational access (proposals, ETO requests, own templates, attachments, email).</li><li><strong>Admin</strong> → <code>access: &quot;write&quot;</code> AND email listed in <code>SALES_CONFIGURATOR_ADMIN_EMAILS</code>; unlocks System Templates, Software Packages, Product Database pictures/locations, catalog refresh, and cross-user visibility.</li></ul></li><li><strong>User Directory &amp; Worker Roles</strong>: Matches/creates the user in <code>app.app_users</code> by email, and queries <code>d365fo.vw_sales_users</code> for worker roles that determine hidden regional price columns (<code>hiddenRegions</code>) in Product Database.</li><li><strong>PostgreSQL Session Store</strong>: Sessions persist in <code>app.user_sessions</code> via <code>connect-pg-simple</code> (<code>qc.sid</code> HTTP-only rolling 12-hour cookie). <code>requireSignIn</code> binds <code>res.locals.authUser</code> and overwrites client-supplied identity fields (<code>userId</code>, <code>ownerUserId</code>, <code>actingUserId</code>, <code>createdByUserId</code>, <code>uploadedBy</code>) so callers cannot impersonate another user.</li><li><strong>Local Development Fallback</strong>: Setting <code>AUTH_MODE=off</code> outside production re-enables the browser-local <strong>Working as</strong> picker (<code>Bobby Tait</code> default).</li></ol>
+<hr />
 <h2>2. Complete Database Tables &amp; Views Reference (With Full Field Lists)</h2>
 <h3>2.1 Operational Application Tables (Read / Write)</h3>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>1. <code>app.app_users</code></h4>
+<h4>1. <code>app.app_users</code></h4>
 <p>User directory synchronized on Entra ID login (or powering local dev <strong>Working as</strong>), template ownership, and template sharing.</p>
 <table><thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>id</code></td><td><code>serial</code></td><td>PK</td><td>Internal user ID</td></tr>
@@ -230,14 +207,14 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>email</code></td><td><code>text</code></td><td>nullable</td><td>User email address (matched on Entra ID login; used as Send Email <code>From</code>)</td></tr>
 <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td>NOT NULL, <code>now()</code></td><td>Record creation timestamp</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>2. <code>app.user_sessions</code></h4>
+<h4>2. <code>app.user_sessions</code></h4>
 <p>PostgreSQL session store (<code>connect-pg-simple</code>) for authenticated Microsoft Entra ID sessions and OIDC PKCE state.</p>
 <table><thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>sid</code></td><td><code>varchar</code></td><td>PK</td><td>Session cookie identifier (<code>qc.sid</code>)</td></tr>
 <tr><td><code>sess</code></td><td><code>json</code></td><td>NOT NULL</td><td>Serialized session payload (<code>user</code>, <code>pendingLogin</code>)</td></tr>
 <tr><td><code>expire</code></td><td><code>timestamp(6)</code></td><td>NOT NULL, indexed</td><td>Rolling 12-hour expiration timestamp</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>3. <code>d365fo.proposals</code></h4>
+<h4>3. <code>d365fo.proposals</code></h4>
 <p>Master record for every saved Proposal (<code>draft</code>, <code>sent</code> [displayed as <strong>Active</strong>], <code>accepted</code>, <code>ordered</code>, <code>archived</code>).</p>
 <table><thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>id</code></td><td><code>serial</code></td><td>PK</td><td>Proposal ID</td></tr>
@@ -252,10 +229,10 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>price_list_id</code></td><td><code>text</code></td><td>NOT NULL</td><td>Regional price list key: <code>us</code>, <code>sa</code>, <code>eu-asia</code>, <code>cn</code></td></tr>
 <tr><td><code>price_list_label</code></td><td><code>text</code></td><td>NOT NULL</td><td>Human-readable price list label (e.g., <code>United States · USD</code>)</td></tr>
 <tr><td><code>quote_type</code></td><td><code>text</code></td><td>nullable</td><td>Configurator path (<code>new-system</code>, <code>tooling-accessories</code>, <code>software</code>, <code>template</code>, etc.)</td></tr>
-<tr><td><code>status</code></td><td><code>text</code></td><td>NOT NULL, default <code>&#x27;draft&#x27;</code></td><td>Lifecycle state: <code>draft</code>, <code>sent</code> (<strong>Active</strong>), <code>accepted</code>, <code>ordered</code>, <code>archived</code></td></tr>
+<tr><td><code>status</code></td><td><code>text</code></td><td>NOT NULL, default <code>'draft'</code></td><td>Lifecycle state: <code>draft</code>, <code>sent</code> (<strong>Active</strong>), <code>accepted</code>, <code>ordered</code>, <code>archived</code></td></tr>
 <tr><td><code>line_count</code></td><td><code>integer</code></td><td>NOT NULL, default <code>0</code></td><td>Number of line items</td></tr>
 <tr><td><code>system_count</code></td><td><code>integer</code></td><td>NOT NULL, default <code>0</code></td><td>Number of grouped systems</td></tr>
-<tr><td><code>totals_json</code></td><td><code>text</code></td><td>NOT NULL, default <code>&#x27;[]&#x27;</code></td><td>JSON array of <code>{ currency, net, list }</code> totals (separate per currency; never converted)</td></tr>
+<tr><td><code>totals_json</code></td><td><code>text</code></td><td>NOT NULL, default <code>'[]'</code></td><td>JSON array of <code>{ currency, net, list }</code> totals (separate per currency; never converted)</td></tr>
 <tr><td><code>details_json</code></td><td><code>text</code></td><td>NOT NULL</td><td>JSON <code>QuoteDocumentDetails</code> payload (see Section 2.3)</td></tr>
 <tr><td><code>items_json</code></td><td><code>text</code></td><td>NOT NULL</td><td>JSON array of <code>QuoteItem</code> line records (see Section 2.3)</td></tr>
 <tr><td><code>layout_json</code></td><td><code>text</code></td><td>nullable</td><td>JSON <code>QuoteReviewLayout</code> (custom line order, system group boundaries)</td></tr>
@@ -266,11 +243,11 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>shipping_state</code></td><td><code>text</code></td><td>nullable</td><td>Delivery State / Province (required for <code>ordered</code>)</td></tr>
 <tr><td><code>shipping_postal_code</code></td><td><code>text</code></td><td>nullable</td><td>Delivery Postal Code (required for <code>ordered</code>)</td></tr>
 <tr><td><code>shipping_country</code></td><td><code>text</code></td><td>nullable</td><td>Delivery Country (required for <code>ordered</code>)</td></tr>
-<tr><td><code>created_by_user_id</code></td><td><code>integer</code></td><td>nullable</td><td>Creator&#x27;s <code>app.app_users.id</code></td></tr>
+<tr><td><code>created_by_user_id</code></td><td><code>integer</code></td><td>nullable</td><td>Creator's <code>app.app_users.id</code></td></tr>
 <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td>NOT NULL, <code>now()</code></td><td>Created timestamp</td></tr>
 <tr><td><code>updated_at</code></td><td><code>timestamptz</code></td><td>NOT NULL, <code>now()</code>, indexed</td><td>Last updated timestamp</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>4. <code>d365fo.proposal_revisions</code></h4>
+<h4>4. <code>d365fo.proposal_revisions</code></h4>
 <p>Immutable historical snapshots of every Proposal revision.</p>
 <table><thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>id</code></td><td><code>serial</code></td><td>PK</td><td>Snapshot row ID</td></tr>
@@ -278,14 +255,14 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>revision_id</code></td><td><code>integer</code></td><td>NOT NULL, indexed with <code>proposal_id</code></td><td>Revision number</td></tr>
 <tr><td><code>summary</code></td><td><code>text</code></td><td>nullable</td><td>Human-readable summary of revision event</td></tr>
 <tr><td><code>saved_by</code></td><td><code>text</code></td><td>nullable</td><td>User who saved/created the revision</td></tr>
-<tr><td><code>status</code></td><td><code>text</code></td><td>NOT NULL, default <code>&#x27;draft&#x27;</code></td><td>Status at snapshot time</td></tr>
-<tr><td><code>totals_json</code></td><td><code>text</code></td><td>NOT NULL, default <code>&#x27;[]&#x27;</code></td><td>Totals snapshot</td></tr>
+<tr><td><code>status</code></td><td><code>text</code></td><td>NOT NULL, default <code>'draft'</code></td><td>Status at snapshot time</td></tr>
+<tr><td><code>totals_json</code></td><td><code>text</code></td><td>NOT NULL, default <code>'[]'</code></td><td>Totals snapshot</td></tr>
 <tr><td><code>details_json</code></td><td><code>text</code></td><td>NOT NULL</td><td><code>QuoteDocumentDetails</code> snapshot</td></tr>
 <tr><td><code>items_json</code></td><td><code>text</code></td><td>NOT NULL</td><td><code>QuoteItem[]</code> snapshot</td></tr>
 <tr><td><code>layout_json</code></td><td><code>text</code></td><td>nullable</td><td><code>QuoteReviewLayout</code> snapshot</td></tr>
 <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td>NOT NULL, <code>now()</code></td><td>Snapshot timestamp</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>5. <code>d365fo.proposal_attachments</code></h4>
+<h4>5. <code>d365fo.proposal_attachments</code></h4>
 <p>Metadata for files attached to a Proposal (RFQs, drawings, Customer POs, Accepted Proposal PDFs, and Agent <strong>Order Agency Sheet PDFs</strong>). Binary content resides in <strong>Azure Blob Storage</strong>.</p>
 <table><thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>id</code></td><td><code>serial</code></td><td>PK</td><td>Attachment ID</td></tr>
@@ -297,7 +274,7 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>uploaded_by</code></td><td><code>text</code></td><td>nullable</td><td>Uploader display name (bound from signed-in session)</td></tr>
 <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td>NOT NULL, <code>now()</code></td><td>Upload timestamp</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>6. <code>crm.quote_salesordernotes</code> <em>(and legacy <code>d365fo.proposal_notes</code>)</em></h4>
+<h4>6. <code>crm.quote_salesordernotes</code> <em>(and legacy <code>d365fo.proposal_notes</code>)</em></h4>
 <p>Structured Sales Order Notes linked to proposals by <code>proposalnumberref</code> (automatically synced when <code>DRAFT-</code> promotes to <code>P-</code>).</p>
 <table><thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>rowid</code></td><td><code>serial</code></td><td>PK</td><td>Note row ID</td></tr>
@@ -309,32 +286,19 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>created_on</code></td><td><code>timestamptz</code></td><td>NOT NULL, <code>now()</code></td><td>Created timestamp</td></tr>
 </tbody></table>
 <p><em>(Legacy <code>d365fo.proposal_notes</code>: <code>id</code>, <code>proposal_id FK</code>, <code>body</code>, <code>author</code>, <code>created_at</code>.)</em></p>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>7. <code>d365fo.quote_templates</code>, <code>d365fo.quote_template_lines</code>, <code>d365fo.quote_template_shares</code></h4>
+<h4>7. <code>d365fo.quote_templates</code>, <code>d365fo.quote_template_lines</code>, <code>d365fo.quote_template_shares</code></h4>
 <p>Reusable proposal templates storing structure only — never prices, currency, discounts, or Optional flags.</p>
-<ul>
-<li><strong><code>d365fo.quote_templates</code></strong>: <code>id</code> (<code>serial PK</code>), <code>name</code> (<code>text NOT NULL</code>), <code>scope</code> (<code>&#x27;system&#x27; | &#x27;user&#x27; NOT NULL</code>), <code>price_list_ids</code> (<code>text[] NOT NULL</code>, default <code>ARRAY[&#x27;us&#x27;,&#x27;sa&#x27;,&#x27;eu-asia&#x27;,&#x27;cn&#x27;]</code>), <code>owner_user_id</code> (<code>integer FK → app.app_users(id) ON DELETE CASCADE</code>, indexed), <code>created_at</code> (<code>timestamptz</code>), <code>updated_at</code> (<code>timestamptz</code>).</li>
-<li><strong><code>d365fo.quote_template_lines</code></strong>: <code>id</code> (<code>serial PK</code>), <code>template_id</code> (<code>integer FK → quote_templates(id) ON DELETE CASCADE</code>, indexed), <code>position</code> (<code>integer NOT NULL</code>), <code>item_number</code> (<code>text NOT NULL</code>), <code>configuration_code</code> (<code>text</code>), <code>quantity</code> (<code>integer NOT NULL</code>), <code>system_number</code> (<code>integer</code>), <code>source</code> (<code>jsonb</code>).</li>
-<li><strong><code>d365fo.quote_template_shares</code></strong>: <code>template_id</code> (<code>integer FK ON DELETE CASCADE</code>), <code>user_id</code> (<code>integer FK → app.app_users(id) ON DELETE CASCADE</code>, indexed); composite PK <code>(template_id, user_id)</code>.</li>
-</ul>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>8. <code>d365fo.software_packages</code>, <code>d365fo.software_package_lines</code>, <code>d365fo.software_package_seeds</code></h4>
+<ul><li><strong><code>d365fo.quote_templates</code></strong>: <code>id</code> (<code>serial PK</code>), <code>name</code> (<code>text NOT NULL</code>), <code>scope</code> (<code>'system' | 'user' NOT NULL</code>), <code>price_list_ids</code> (<code>text[] NOT NULL</code>, default <code>ARRAY['us','sa','eu-asia','cn']</code>), <code>owner_user_id</code> (<code>integer FK → app.app_users(id) ON DELETE CASCADE</code>, indexed), <code>created_at</code> (<code>timestamptz</code>), <code>updated_at</code> (<code>timestamptz</code>).</li><li><strong><code>d365fo.quote_template_lines</code></strong>: <code>id</code> (<code>serial PK</code>), <code>template_id</code> (<code>integer FK → quote_templates(id) ON DELETE CASCADE</code>, indexed), <code>position</code> (<code>integer NOT NULL</code>), <code>item_number</code> (<code>text NOT NULL</code>), <code>configuration_code</code> (<code>text</code>), <code>quantity</code> (<code>integer NOT NULL</code>), <code>system_number</code> (<code>integer</code>), <code>source</code> (<code>jsonb</code>).</li><li><strong><code>d365fo.quote_template_shares</code></strong>: <code>template_id</code> (<code>integer FK ON DELETE CASCADE</code>), <code>user_id</code> (<code>integer FK → app.app_users(id) ON DELETE CASCADE</code>, indexed); composite PK <code>(template_id, user_id)</code>.</li></ul>
+<h4>8. <code>d365fo.software_packages</code>, <code>d365fo.software_package_lines</code>, <code>d365fo.software_package_seeds</code></h4>
 <p>Pre-bundled Horizon software sets per System Type (<code>sc1</code>).</p>
-<ul>
-<li><strong><code>d365fo.software_packages</code></strong>: <code>id</code> (<code>serial PK</code>), <code>name</code> (<code>text NOT NULL</code>), <code>sc1</code> (<code>text NOT NULL</code>, indexed), <code>updated_at</code> (<code>timestamptz</code>).</li>
-<li><strong><code>d365fo.software_package_lines</code></strong>: <code>id</code> (<code>serial PK</code>), <code>package_id</code> (<code>integer FK → software_packages(id) ON DELETE CASCADE</code>, indexed), <code>position</code> (<code>integer NOT NULL</code>), <code>item_number</code> (<code>text NOT NULL</code>), <code>configuration_code</code> (<code>text</code>), <code>quantity</code> (<code>integer NOT NULL</code>), <code>discount_percent</code> (<code>numeric(5,2) NOT NULL default 0</code>).</li>
-<li><strong><code>d365fo.software_package_seeds</code></strong>: <code>key</code> (<code>text PK</code>), <code>applied_at</code> (<code>timestamptz</code>).</li>
-</ul>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>9. <code>d365fo.part_placements</code> &amp; <code>d365fo.part_placement_seeds</code></h4>
+<ul><li><strong><code>d365fo.software_packages</code></strong>: <code>id</code> (<code>serial PK</code>), <code>name</code> (<code>text NOT NULL</code>), <code>sc1</code> (<code>text NOT NULL</code>, indexed), <code>updated_at</code> (<code>timestamptz</code>).</li><li><strong><code>d365fo.software_package_lines</code></strong>: <code>id</code> (<code>serial PK</code>), <code>package_id</code> (<code>integer FK → software_packages(id) ON DELETE CASCADE</code>, indexed), <code>position</code> (<code>integer NOT NULL</code>), <code>item_number</code> (<code>text NOT NULL</code>), <code>configuration_code</code> (<code>text</code>), <code>quantity</code> (<code>integer NOT NULL</code>), <code>discount_percent</code> (<code>numeric(5,2) NOT NULL default 0</code>).</li><li><strong><code>d365fo.software_package_seeds</code></strong>: <code>key</code> (<code>text PK</code>), <code>applied_at</code> (<code>timestamptz</code>).</li></ul>
+<h4>9. <code>d365fo.part_placements</code> &amp; <code>d365fo.part_placement_seeds</code></h4>
 <p>Display/record table tracking where catalog items appear in the Configurator (intentionally no FK to parts so catalog refreshes never lose records).</p>
-<ul>
-<li><strong><code>d365fo.part_placements</code></strong>: <code>id</code> (<code>serial PK</code>), <code>item_number</code> (<code>text NOT NULL</code>, indexed), <code>quote_path</code> (<code>text NOT NULL</code>), <code>step</code> (<code>text NOT NULL</code>), <code>system_type</code> (<code>text</code>), <code>model_type</code> (<code>text</code>), <code>updated_at</code> (<code>timestamptz</code>).</li>
-<li><strong><code>d365fo.part_placement_seeds</code></strong>: <code>key</code> (<code>text PK</code>), <code>applied_at</code> (<code>timestamptz</code>).</li>
-</ul>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>10. <code>d365fo.part_images</code></h4>
+<ul><li><strong><code>d365fo.part_placements</code></strong>: <code>id</code> (<code>serial PK</code>), <code>item_number</code> (<code>text NOT NULL</code>, indexed), <code>quote_path</code> (<code>text NOT NULL</code>), <code>step</code> (<code>text NOT NULL</code>), <code>system_type</code> (<code>text</code>), <code>model_type</code> (<code>text</code>), <code>updated_at</code> (<code>timestamptz</code>).</li><li><strong><code>d365fo.part_placement_seeds</code></strong>: <code>key</code> (<code>text PK</code>), <code>applied_at</code> (<code>timestamptz</code>).</li></ul>
+<h4>10. <code>d365fo.part_images</code></h4>
 <p>User-uploaded product images stored in Azure Blob Storage (combined at read time with SharePoint-sourced fixed-size JPEG renditions).</p>
-<ul>
-<li><strong><code>d365fo.part_images</code></strong>: <code>id</code> (<code>serial PK</code>), <code>item_number</code> (<code>text NOT NULL</code>), <code>object_path</code> (<code>text NOT NULL</code>), <code>file_name</code> (<code>text NOT NULL</code>), <code>content_type</code> (<code>text NOT NULL</code>), <code>sort_order</code> (<code>integer NOT NULL default 0</code>; <code>0</code> = primary), <code>created_at</code> (<code>timestamptz</code>). Indexed on <code>(item_number, sort_order)</code>.</li>
-</ul>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>11. <code>app.fo_sales_orders</code></h4>
+<ul><li><strong><code>d365fo.part_images</code></strong>: <code>id</code> (<code>serial PK</code>), <code>item_number</code> (<code>text NOT NULL</code>), <code>object_path</code> (<code>text NOT NULL</code>), <code>file_name</code> (<code>text NOT NULL</code>), <code>content_type</code> (<code>text NOT NULL</code>), <code>sort_order</code> (<code>integer NOT NULL default 0</code>; <code>0</code> = primary), <code>created_at</code> (<code>timestamptz</code>). Indexed on <code>(item_number, sort_order)</code>.</li></ul>
+<h4>11. <code>app.fo_sales_orders</code></h4>
 <p>Tracks Dynamics 365 F&amp;O Sales Order creation progress per proposal and per F&amp;O environment (<code>base_url</code>), enabling resumable <strong>Continue</strong> without duplicate writes and separating UAT from PROD orders.</p>
 <table><thead><tr><th>Column</th><th>Type</th><th>Constraints / Default</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>proposal_id</code></td><td><code>integer</code></td><td>PK (with <code>base_url</code>)</td><td>Proposal ID (<code>d365fo.proposals.id</code>)</td></tr>
@@ -348,14 +312,11 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>created_by</code></td><td><code>text</code></td><td>nullable</td><td>Display name of signed-in user who initiated order creation</td></tr>
 <tr><td><code>updated_at</code></td><td><code>timestamptz</code></td><td>NOT NULL, <code>now()</code></td><td>Last progress update timestamp</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>12. <code>public.parts</code> &amp; <code>public.part_prices</code> <em>(Legacy / Offline Import)</em></h4>
-<ul>
-<li><strong><code>public.parts</code></strong>: <code>item_number</code> (<code>text PK</code>), <code>description</code>, <code>sales_unit</code>, <code>sales_classification_1</code>, <code>sales_classification_2</code>, <code>sales_classification_3</code>, <code>item_comm_group</code>, <code>item_category</code>, <code>test_standard</code>, <code>sales_notes</code>, <code>commercial_text</code>, <code>sort_order</code>.</li>
-<li><strong><code>public.part_prices</code></strong>: <code>id</code> (<code>serial PK</code>), <code>item_number</code> (<code>FK → public.parts</code>), <code>configuration_code</code>, <code>configuration_name</code>, <code>price_united_states</code>, <code>price_south_america</code>, <code>price_europe_asia</code>, <code>europe_asia_currency</code>, <code>price_china</code>, <code>sort_order</code>.</li>
-</ul>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<h4>12. <code>public.parts</code> &amp; <code>public.part_prices</code> <em>(Legacy / Offline Import)</em></h4>
+<ul><li><strong><code>public.parts</code></strong>: <code>item_number</code> (<code>text PK</code>), <code>description</code>, <code>sales_unit</code>, <code>sales_classification_1</code>, <code>sales_classification_2</code>, <code>sales_classification_3</code>, <code>item_comm_group</code>, <code>item_category</code>, <code>test_standard</code>, <code>sales_notes</code>, <code>commercial_text</code>, <code>sort_order</code>.</li><li><strong><code>public.part_prices</code></strong>: <code>id</code> (<code>serial PK</code>), <code>item_number</code> (<code>FK → public.parts</code>), <code>configuration_code</code>, <code>configuration_name</code>, <code>price_united_states</code>, <code>price_south_america</code>, <code>price_europe_asia</code>, <code>europe_asia_currency</code>, <code>price_china</code>, <code>sort_order</code>.</li></ul>
+<hr />
 <h3>2.2 External Read-Only Views, Tables &amp; Functions (Azure PostgreSQL)</h3>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>1. <code>d365fo.vw_crmfopricelist_commercialtext</code> (View)</h4>
+<h4>1. <code>d365fo.vw_crmfopricelist_commercialtext</code> (View)</h4>
 <p>Authoritative 2027 Product Catalog (<code>WHERE priceyear = 2027</code>), cached in memory (<code>catalog-store.ts</code>, 5-min TTL).</p>
 <table><thead><tr><th>Column</th><th>Used As / Purpose</th></tr></thead><tbody>
 <tr><td><code>priceyear</code></td><td>Filtered to <code>2027</code></td></tr>
@@ -366,7 +327,7 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>&quot;United States&quot;</code></td><td>US regional list price (USD)</td></tr>
 <tr><td><code>&quot;South America&quot;</code></td><td>South America regional list price (USD)</td></tr>
 <tr><td><code>&quot;Europe / Asia&quot;</code></td><td>Europe / Asia regional list price (USD or GBP)</td></tr>
-<tr><td><code>gbpinternational</code></td><td>GBP price indicator/amount for Europe / Asia (<code>europeAsiaCurrency = &#x27;GBP&#x27;</code> vs <code>&#x27;USD&#x27;</code>)</td></tr>
+<tr><td><code>gbpinternational</code></td><td>GBP price indicator/amount for Europe / Asia (<code>europeAsiaCurrency = 'GBP'</code> vs <code>'USD'</code>)</td></tr>
 <tr><td><code>&quot;China&quot;</code></td><td>China regional list price (CNY)</td></tr>
 <tr><td><code>salesunit</code></td><td>Sales Unit (<code>salesUnit</code>)</td></tr>
 <tr><td><code>salesclassification1</code></td><td>SC1 / System Type (<code>salesClassification1</code>)</td></tr>
@@ -378,7 +339,7 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>salesnotes</code></td><td>Internal Sales Notes (<code>salesNotes</code>)</td></tr>
 <tr><td><code>commercialtext</code></td><td>Proposal Commercial Text (<code>commercialText</code>)</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>2. <code>d365fo.vw_quote_salesgroup_commission_details</code> (View)</h4>
+<h4>2. <code>d365fo.vw_quote_salesgroup_commission_details</code> (View)</h4>
 <p>Sales Group commission rate matrix powering <code>/sales-groups</code>, Distributor automatic discount, Agent Agency Fee calculation, and Order Agency Sheet.</p>
 <table><thead><tr><th>Column</th><th>Purpose</th></tr></thead><tbody>
 <tr><td><code>salesgroup</code></td><td>Sales Group code (matched to Opportunity/Proposal <code>salesGroup</code>)</td></tr>
@@ -387,22 +348,22 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>commissiongroupname</code></td><td>Commission Group display name (secondary match to <code>itemcommgroup</code>)</td></tr>
 <tr><td><code>discount</code></td><td>Commission / discount percentage (<code>discountPercent</code>)</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>3. <code>d365fo.vw_sales_users</code> (View)</h4>
+<h4>3. <code>d365fo.vw_sales_users</code> (View)</h4>
 <p>Worker role lookup executed at Entra ID sign-in to compute <code>hiddenRegions</code> in Product Database, and <code>OrderResponsiblePersonnelNumber</code> for Dynamics 365 F&amp;O sales orders.</p>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>3a. <code>crm.vw_proposal_opportunities</code> (View)</h4>
+<h4>3a. <code>crm.vw_proposal_opportunities</code> (View)</h4>
 <p>Proposal-to-F&amp;O enrichment view joined by <code>d365fo.proposals.opportunityid</code> (or proposal number when present): supplies <code>opportunityid</code> (<code>uuid</code>), <code>cf_mappedtoax</code>, <code>contact_ax_status</code>, <code>cf_contactnumber</code>, company-specific customer group (<code>cf_customergroupus/uk/in/cn</code>), and <code>toadditionalsupport</code> for Dynamics 365 F&amp;O pre-flight checks and header/line mapping.</p>
 <table><thead><tr><th>Column</th><th>Purpose</th></tr></thead><tbody>
 <tr><td>email column (auto-discovered, e.g. <code>email</code>)</td><td>Matched case-insensitively to signed-in Entra ID user email</td></tr>
 <tr><td>worker-role column (auto-discovered, e.g. <code>workerroles</code> / <code>roles</code>)</td><td>Determines regional price list visibility</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>4. <code>d365fo.vw_proposal_salesgroup_list</code> (View)</h4>
+<h4>4. <code>d365fo.vw_proposal_salesgroup_list</code> (View)</h4>
 <p>Valid D365FO Sales Groups for Prospect selection on Proposal Detail.</p>
 <table><thead><tr><th>Column</th><th>Purpose</th></tr></thead><tbody>
 <tr><td><code>salesgroup</code></td><td>Sales Group code</td></tr>
 <tr><td><code>salesgroup_display</code></td><td>Human-readable Sales Group display label</td></tr>
 <tr><td><code>available_commission_groups</code></td><td>Count of commission groups configured for this Sales Group</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>5. <code>d365fo.vw_proposal_term_options</code> (View) &amp; <code>crm.fn_prospect_term_options(uuid)</code> (Function)</h4>
+<h4>5. <code>d365fo.vw_proposal_term_options</code> (View) &amp; <code>crm.fn_prospect_term_options(uuid)</code> (Function)</h4>
 <p>Valid AX commercial term dropdown options for Prospects, keyed by company (<code>dataareaid</code>: <code>TOUS</code>, <code>TOUK</code>, <code>TOIN</code>, <code>TOCN</code>).</p>
 <table><thead><tr><th>Column</th><th>Purpose</th></tr></thead><tbody>
 <tr><td><code>dataareaid</code></td><td>Company code (<code>TOUS</code>, <code>TOUK</code>, <code>TOIN</code>, <code>TOCN</code>)</td></tr>
@@ -411,7 +372,7 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>label</code></td><td>Option display label</td></tr>
 <tr><td><code>sort_order</code></td><td>Display ordering</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>6. <code>crm.vw_open_opportunities</code> (View)</h4>
+<h4>6. <code>crm.vw_open_opportunities</code> (View)</h4>
 <p>Live Dynamics CRM open opportunities (columns discovered dynamically at runtime via <code>opportunity-columns.ts</code>).</p>
 <table><thead><tr><th>Logical Field</th><th>Source View Column(s)</th></tr></thead><tbody>
 <tr><td>Opportunity ID</td><td><code>opportunityid</code> / <code>opportunity_id</code> / <code>id</code></td></tr>
@@ -438,7 +399,7 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td>Regional Customer Group</td><td><code>cf_customergroupus</code> / <code>uk</code> / <code>in</code> / <code>cn</code> (used for ETO Distributor flag <code>REP → Yes</code>)</td></tr>
 <tr><td>Pipeline / Dates / Status</td><td><code>estimatedclosedate</code>, <code>estimatedvalue</code>, <code>actualclosedate</code>, <code>actualvalue</code>, <code>opportunityratingcode_name</code>, <code>closeprobability</code>, <code>createdon</code>, <code>modifiedon</code>, <code>modifiedby_name</code>, <code>statecode_name</code>, <code>statuscode_name</code></td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>7. <code>crm.account</code> (Table)</h4>
+<h4>7. <code>crm.account</code> (Table)</h4>
 <p>Read-only CRM Account lookup used for contacts, primary address fallback, and Send Proposal Email recipient fallback.</p>
 <table><thead><tr><th>Column</th><th>Purpose</th></tr></thead><tbody>
 <tr><td><code>accountid</code></td><td>Account UUID</td></tr>
@@ -448,24 +409,27 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>emailaddress1</code></td><td>Account email fallback (<code>accountEmail</code>) for Send Proposal Email</td></tr>
 <tr><td><code>address1_line1</code>, <code>address1_line2</code>, <code>address1_line3</code>, <code>address1_city</code>, <code>address1_stateorprovince</code>, <code>address1_postalcode</code>, <code>address1_country</code></td><td>Primary account address fallback when no matching Invoice address exists</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>8. <code>crm.contact</code> (Table)</h4>
-<p>Read-only active CRM contacts linked to an account (<code>parentcustomerid = accountid AND statecode = 0</code>).</p>
+<h4>8. <code>crm.contact</code> (Table)</h4>
+<p>Read-only active CRM contacts linked to an account (<code>parentcustomerid = accountid AND statecode = 0</code>). Also queried live by <code>orderContact()</code> in <code>fo-lookups.ts</code> during Dynamics 365 F&amp;O pre-flight checks.</p>
 <table><thead><tr><th>Column</th><th>Purpose</th></tr></thead><tbody>
-<tr><td><code>contactid</code></td><td>Contact UUID</td></tr>
-<tr><td><code>parentcustomerid</code></td><td>Linked Account UUID</td></tr>
+<tr><td><code>contactid</code></td><td>Contact UUID (saved as <code>details_json.contactId</code> when picked in <code>ContactLookupCombobox</code>)</td></tr>
+<tr><td><code>parentcustomerid</code></td><td>Linked Account UUID (verified against proposal's customer account during F&amp;O check)</td></tr>
 <tr><td><code>statecode</code></td><td>Filtered to <code>0</code> (active)</td></tr>
-<tr><td><code>fullname</code></td><td>Contact Name (<code>contactName</code>)</td></tr>
+<tr><td><code>is_deleted</code></td><td>Verified not <code>true</code> during F&amp;O order contact check</td></tr>
+<tr><td><code>fullname</code> / <code>firstname</code> / <code>lastname</code></td><td>Contact Name (<code>contactName</code>)</td></tr>
 <tr><td><code>emailaddress1</code></td><td>Contact Email (<code>contactEmail</code>)</td></tr>
 <tr><td><code>mobilephone</code></td><td>Contact Mobile Phone (<code>contactPhone</code> primary)</td></tr>
 <tr><td><code>telephone1</code></td><td>Secondary phone</td></tr>
+<tr><td><code>cf_mappedtoax</code></td><td>Boolean Mapped to F&amp;O status (<code>Mapped to FO - True / False</code> shown in contact lookup; must be <code>True</code> for F&amp;O order)</td></tr>
+<tr><td><code>cf_contactnumberus</code> / <code>uk</code> / <code>in</code> / <code>cn</code></td><td>Company-specific F&amp;O Contact Person ID (<code>ContactPersonId</code>, selected by order <code>dataAreaId</code>)</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>9. <code>crm.vw_account_customeraddress</code> (View)</h4>
-<p>Read-only Billing (<code>Invoice</code>) and Shipping (<code>Delivery</code>, <code>Alternate Delivery</code>, <code>Third Party Shipping Address</code>) addresses linked to a CRM account (<code>parentid = accountid</code>).</p>
+<h4>9. <code>crm.vw_account_customeraddress</code> (View)</h4>
+<p>Read-only Billing (<code>Invoice</code>) and Shipping (<code>Delivery</code>, <code>Alternate Delivery</code>) addresses linked to a CRM account (<code>parentid = accountid</code>). (<code>Third Party Shipping Address</code> is excluded from UI dropdowns.)</p>
 <table><thead><tr><th>Column</th><th>Purpose</th></tr></thead><tbody>
 <tr><td><code>customeraddressid</code></td><td>Address UUID (<code>id</code>)</td></tr>
 <tr><td><code>parentid</code></td><td>Account UUID</td></tr>
 <tr><td><code>addressnumber</code></td><td>Sequence number (<code>addressNumber</code>)</td></tr>
-<tr><td><code>addresstypecode_label</code></td><td>Address type: <code>Invoice</code>, <code>Delivery</code>, <code>Alternate Delivery</code>, <code>Third Party Shipping Address</code></td></tr>
+<tr><td><code>addresstypecode_label</code></td><td>Address type: <code>Invoice</code> (Billing), <code>Delivery</code> / <code>Alternate Delivery</code> (Shipping)</td></tr>
 <tr><td><code>name</code></td><td>Address name (<code>addressName</code>)</td></tr>
 <tr><td><code>line1</code>, <code>line2</code>, <code>line3</code></td><td>Street lines 1–3 (<code>street1..3</code>)</td></tr>
 <tr><td><code>city</code></td><td>City (<code>city</code>)</td></tr>
@@ -475,27 +439,17 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><code>cf_axrecid</code></td><td>ERP Location ID (<code>locationId</code> → <code>billingLocationId</code> / <code>shippingLocationId</code>)</td></tr>
 <tr><td><code>cf_mappedtoax</code></td><td>Boolean Mapped to AX status (<code>mappedToAx</code> → <code>billingMappedToAx</code> / <code>shippingMappedToAx</code>; locks address fields on Customer accounts when <code>true</code>)</td></tr>
 </tbody></table>
-<h4 style='font-size:9.5pt;color:#02402b;margin:9px 0 3px;'>10. <code>crm.eto_requests</code> &amp; <code>crm.eto_users</code> (Read-Only Tables)</h4>
+<h4>10. <code>crm.eto_requests</code> &amp; <code>crm.eto_users</code> (Read-Only Tables)</h4>
 <p>Used by <code>GET /api/eto/requests/mine</code> to show ETO requests submitted by the signed-in user.</p>
-<ul>
-<li><strong><code>crm.eto_requests</code></strong>: <code>id</code>, <code>eto_number</code>, <code>customer_name</code>, <code>quote_number</code>, <code>stage</code>, <code>request_type</code>, <code>machine_type</code>, <code>custom_details</code>, <code>submitted_by_id</code>, <code>created_at</code>.</li>
-<li><strong><code>crm.eto_users</code></strong>: <code>id</code>, <code>email</code> (joined on <code>u.id = r.submitted_by_id</code>).</li>
-</ul>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<ul><li><strong><code>crm.eto_requests</code></strong>: <code>id</code>, <code>eto_number</code>, <code>customer_name</code>, <code>quote_number</code>, <code>stage</code>, <code>request_type</code>, <code>machine_type</code>, <code>custom_details</code>, <code>submitted_by_id</code>, <code>created_at</code>.</li><li><strong><code>crm.eto_users</code></strong>: <code>id</code>, <code>email</code> (joined on <code>u.id = r.submitted_by_id</code>).</li></ul>
+<hr />
 <h3>2.3 Key JSON Payload Contracts (Inside <code>d365fo.proposals</code>)</h3>
-<ul>
-<li><strong><code>details_json</code> (<code>QuoteDocumentDetails</code>)</strong>: Stores <code>quoteNumber</code>, <code>quoteDate</code>, <code>validUntil</code>, <code>customerCompany</code>, <code>customerProspect</code> (<code>Customer</code> | <code>Prospect</code>), <code>accountNumber</code>, <code>salesGroup</code>, <code>sellingEntity</code>, <code>companyCode</code>, <code>contactName</code>, <code>contactEmail</code>, <code>contactPhone</code>, <code>billToAddress</code>, structured <code>addressStreet1..3</code> / <code>addressCity</code> / <code>addressState</code> / <code>addressPostalCode</code> / <code>addressCountry</code>, <code>billingLocationId</code>, <code>billingMappedToAx</code>, <code>shippingLocationId</code>, <code>shippingMappedToAx</code>, <code>shipMethod</code>, <code>deliveryTerms</code>, <code>namedPlace</code>, <code>paymentTerms</code>, <code>paymentMethod</code>, <strong><code>requestedShipDate</code></strong>, <strong><code>confirmedShipDate</code></strong>, <code>warrantyPeriod</code>, <code>warrantyTerms</code>, <code>bankDocument</code>, <code>letterOfCredit</code>, <code>shippingDocuments</code>, <code>leadTime</code>, <code>endUser</code>, <code>preparedBy</code>, <code>preparedByEmail</code>, <code>notes</code>, <code>paperSize</code> (<code>letter</code> | <code>a4</code>), <code>showDiscounts</code>, <code>showNetOnly</code>, <code>printConfigline</code>, <code>includeOptional</code>, <code>includeImages</code>, <code>includeCommercialText</code>, <code>opportunityId</code>, <code>opportunityTopic</code>, <code>sentFrom</code>, <code>sentTo</code>, <code>sentDate</code>, and <code>sentAt</code>.</li>
-<li><strong><code>items_json</code> (<code>QuoteItem[]</code>)</strong>: Each line stores <code>itemNumber</code>, <code>displayItemNumber</code> (TBC/ETO), <code>etoRequestNumber</code>, <code>description</code>, <code>configurationCode</code>, <code>configurationName</code>, <code>quantity</code>, <code>prices</code> (all 4 regional prices + EU/Asia currency), <code>discount</code> (<code>{ type: &#x27;percent&#x27; | &#x27;amount&#x27;, value, currency? }</code>), <code>optional</code>, <code>horizonLibrary</code>, <code>packageDiscount</code>, <code>distributorDiscount</code>, <code>itemCommGroup</code>, <strong><code>agencySalesPrice</code></strong>, <strong><code>agencyCommissionDiscount</code></strong>, <strong><code>agencyFee</code></strong>, <code>systemNumber</code>, and <code>source</code> (configurator step context for <strong>Go to selection</strong>).</li>
-<li><strong><code>layout_json</code> (<code>QuoteReviewLayout</code>)</strong>: Custom drag-and-drop line ordering and System group boundaries across Review Proposal and PDF rendering.</li>
-</ul>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<ul><li><strong><code>details_json</code> (<code>QuoteDocumentDetails</code>)</strong>: Stores <code>quoteNumber</code>, <code>quoteDate</code>, <code>validUntil</code>, <code>customerCompany</code>, <code>customerProspect</code> (<code>Customer</code> | <code>Prospect</code>), <code>accountNumber</code>, <code>salesGroup</code>, <code>sellingEntity</code>, <code>companyCode</code>, <code>contactId</code>, <code>contactName</code>, <code>contactEmail</code>, <code>contactPhone</code>, <code>billToAddress</code>, structured <code>addressStreet1..3</code> / <code>addressCity</code> / <code>addressState</code> / <code>addressPostalCode</code> / <code>addressCountry</code>, <code>billingLocationId</code>, <code>billingMappedToAx</code>, <code>shippingLocationId</code>, <code>shippingMappedToAx</code>, <code>shipMethod</code>, <code>deliveryTerms</code>, <code>namedPlace</code>, <code>paymentTerms</code>, <code>paymentMethod</code>, <code>salesPool</code>, <strong><code>requestedShipDate</code></strong>, <strong><code>confirmedShipDate</code></strong>, <code>warrantyPeriod</code>, <code>warrantyTerms</code>, <code>bankDocument</code>, <code>letterOfCredit</code>, <code>shippingDocuments</code>, <code>leadTime</code>, <code>endUser</code>, <code>preparedBy</code>, <code>preparedByEmail</code>, <code>notes</code>, <code>paperSize</code> (<code>letter</code> | <code>a4</code>), <code>showDiscounts</code>, <code>showNetOnly</code>, <code>printConfigline</code>, <code>includeOptional</code>, <code>includeImages</code>, <code>includeCommercialText</code>, <code>opportunityId</code>, <code>opportunityTopic</code>, <code>sentFrom</code>, <code>sentTo</code>, <code>sentDate</code>, <code>sentAt</code>, <strong><code>sentEmail</code></strong> (<code>{ from, to[], cc[], subject, body, attachments[], sentAt, mode }</code> for Sent Email Preview on revisions), and <strong><code>foSalesOrder</code></strong> (<code>{ salesOrderNumber, environment, dataAreaId, createdBy, createdAt }</code> — triggers the F&amp;O SO badge and permanent read-only lock).</li><li><strong><code>items_json</code> (<code>QuoteItem[]</code>)</strong>: Each line stores <code>itemNumber</code>, <code>displayItemNumber</code> (TBC/ETO), <code>etoRequestNumber</code>, <code>description</code>, <code>configurationCode</code>, <code>configurationName</code>, <code>quantity</code>, <code>prices</code> (all 4 regional prices + EU/Asia currency), <code>discount</code> (<code>{ type: 'percent' | 'amount', value, currency? }</code>), <code>optional</code>, <code>horizonLibrary</code>, <code>packageDiscount</code>, <code>distributorDiscount</code>, <code>itemCommGroup</code>, <strong><code>agencySalesPrice</code></strong>, <strong><code>agencyCommissionDiscount</code></strong>, <strong><code>agencyFee</code></strong>, <code>systemNumber</code>, and <code>source</code> (configurator step context for <strong>Go to selection</strong>).</li><li><strong><code>layout_json</code> (<code>QuoteReviewLayout</code>)</strong>: Custom drag-and-drop line ordering and System group boundaries across Review Proposal and PDF rendering.</li></ul>
+<hr />
 <h2>3. Detailed Forms, Fields &amp; Table/View Column Mapping</h2>
 <h3>3.1 Order Details Form (<code>quote-order-details.tsx</code> — <code>/quote/order-details</code>)</h3>
 <p><strong>Linked Tables / Views:</strong></p>
-<ul>
-<li><strong>Read:</strong> <code>crm.vw_open_opportunities</code> (prefilled into draft on Create Proposal), <code>crm.contact</code>, <code>crm.account</code>, <code>crm.vw_account_customeraddress</code>, browser <code>localStorage</code> (<code>to-quote:document:v1</code>)</li>
-<li><strong>Write:</strong> Browser <code>localStorage</code> draft → persisted to <code>d365fo.proposals</code> (<code>details_json</code> &amp; top-level columns) on <strong>Save and Review Proposal</strong></li>
-</ul>
+<ul><li><strong>Read:</strong> <code>crm.vw_open_opportunities</code> (prefilled into draft on Create Proposal), <code>crm.contact</code>, <code>crm.account</code>, <code>crm.vw_account_customeraddress</code>, browser <code>localStorage</code> (<code>to-quote:document:v1</code>)</li><li><strong>Write:</strong> Browser <code>localStorage</code> draft → persisted to <code>d365fo.proposals</code> (<code>details_json</code> &amp; top-level columns) on <strong>Save and Review Proposal</strong></li></ul>
 <table><thead><tr><th>Form Field</th><th>Control Type</th><th>Editability / Rules</th><th>Source Table / View &amp; Column</th><th>Saved To</th></tr></thead><tbody>
 <tr><td>Proposal Number</td><td>Read-only text</td><td>Auto-assigned (<code>DRAFT-...</code> or <code>P-XXXXXXXXXX</code>)</td><td><code>d365fo.proposals.proposal_number</code></td><td><code>proposals.proposal_number</code>, <code>details_json.quoteNumber</code></td></tr>
 <tr><td>Customer Name</td><td>Text</td><td><strong>Read-only</strong> when <code>customerProspect = Customer</code></td><td><code>crm.vw_open_opportunities.account_name</code> (<code>potentialCustomer</code>)</td><td><code>proposals.customer_company</code>, <code>details_json.customerCompany</code></td></tr>
@@ -505,7 +459,7 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td>Phone Number</td><td>Tel</td><td><strong>Read-only</strong> when <code>customerProspect = Customer</code></td><td><code>crm.vw_open_opportunities.contact_mobilephone</code> / <code>account_telephone1</code> or <code>crm.contact.mobilephone</code></td><td><code>details_json.contactPhone</code></td></tr>
 <tr><td>Prepared by</td><td>Dropdown</td><td>Owner list from CRM opportunities; defaults to signed-in user</td><td><code>crm.vw_open_opportunities.owner_fullname</code> / <code>app.app_users.name</code></td><td><code>proposals.prepared_by</code>, <code>details_json.preparedBy</code></td></tr>
 <tr><td>End User</td><td>Text</td><td>Editable</td><td>User input</td><td><code>proposals.end_user</code>, <code>details_json.endUser</code></td></tr>
-<tr><td>Billing Address Lookup</td><td>Dropdown</td><td>Always selectable (Invoice / Primary addresses)</td><td><code>crm.vw_account_customeraddress</code> (<code>addresstypecode_label IN (&#x27;Invoice&#x27;)</code>) + <code>crm.account.address1_*</code></td><td>Populates Street 1–3, City, State, Zip, Country, <code>billingLocationId</code>, <code>billingMappedToAx</code></td></tr>
+<tr><td>Billing Address Lookup</td><td>Dropdown</td><td>Always selectable (Invoice / Primary addresses)</td><td><code>crm.vw_account_customeraddress</code> (<code>addresstypecode_label IN ('Invoice')</code>) + <code>crm.account.address1_*</code></td><td>Populates Street 1–3, City, State, Zip, Country, <code>billingLocationId</code>, <code>billingMappedToAx</code></td></tr>
 <tr><td>Street 1, 2, 3 / City / State / Zip / Country</td><td>Text (7 fields)</td><td><strong>Read-only</strong> when <code>customerProspect = Customer</code> AND <code>Mapped to AX = Yes</code></td><td><code>crm.vw_open_opportunities.address1_*</code> or <code>crm.vw_account_customeraddress</code> (<code>line1..3</code>, <code>city</code>, <code>stateorprovince</code>, <code>postalcode</code>, <code>country</code>)</td><td><code>details_json.addressStreet1..3</code>, <code>addressCity</code>, <code>addressState</code>, <code>addressPostalCode</code>, <code>addressCountry</code>, <code>billToAddress</code></td></tr>
 <tr><td>Mapped to AX</td><td>Read-only badge</td><td>Shows <code>Yes</code> / <code>No</code> when resolved</td><td><code>crm.vw_account_customeraddress.cf_mappedtoax</code></td><td><code>details_json.billingMappedToAx</code></td></tr>
 <tr><td>Ship Method</td><td>Dropdown</td><td>Editable</td><td><code>crm.vw_open_opportunities.cf_modeofdelivery*</code></td><td><code>details_json.shipMethod</code></td></tr>
@@ -520,13 +474,10 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td>Bank Document</td><td>Dropdown</td><td>Drives dedicated Bank Details page on Proposal PDF</td><td>Constant option list</td><td><code>details_json.bankDocument</code></td></tr>
 <tr><td>Letter of Credit</td><td>Dropdown</td><td>Drives dedicated LC Procedures page on Proposal PDF</td><td>Derived from <code>paymentTerms</code> + <code>companyCode</code></td><td><code>details_json.letterOfCredit</code></td></tr>
 </tbody></table>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<hr />
 <h3>3.2 Proposal Detail — Header Tab (<code>proposal-detail.tsx</code> — <code>/proposals/:id</code>)</h3>
 <p><strong>Linked Tables / Views:</strong></p>
-<ul>
-<li><strong>Read:</strong> <code>d365fo.proposals</code>, <code>crm.vw_open_opportunities</code>, <code>crm.account</code>, <code>crm.contact</code>, <code>d365fo.vw_proposal_salesgroup_list</code>, <code>crm.fn_prospect_term_options</code>, <code>d365fo.vw_proposal_term_options</code></li>
-<li><strong>Write:</strong> <code>d365fo.proposals</code> (<code>PATCH /api/proposals/:id</code>)</li>
-</ul>
+<ul><li><strong>Read:</strong> <code>d365fo.proposals</code>, <code>crm.vw_open_opportunities</code>, <code>crm.account</code>, <code>crm.contact</code>, <code>d365fo.vw_proposal_salesgroup_list</code>, <code>crm.fn_prospect_term_options</code>, <code>d365fo.vw_proposal_term_options</code></li><li><strong>Write:</strong> <code>d365fo.proposals</code> (<code>PATCH /api/proposals/:id</code>)</li></ul>
 <table><thead><tr><th>Form Field</th><th>Control Type</th><th>Editability / Rules</th><th>Source Table / View &amp; Column</th><th>Saved To</th></tr></thead><tbody>
 <tr><td>Customer Name *</td><td>Text</td><td><strong>Read-only</strong> when <code>Customer / Prospect = Customer</code></td><td><code>d365fo.proposals.customer_company</code> / <code>crm.vw_open_opportunities.account_name</code></td><td><code>proposals.customer_company</code>, <code>details_json.customerCompany</code></td></tr>
 <tr><td>Customer / Prospect</td><td>Dropdown</td><td><strong>Disabled</strong> when <code>Customer</code></td><td><code>crm.vw_open_opportunities.cf_customerprospect_name</code></td><td><code>details_json.customerProspect</code></td></tr>
@@ -543,44 +494,41 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td>Machine Type</td><td>Read-only text</td><td>Derived from <code>items_json</code> machine <code>source.classification1/3</code></td><td><code>d365fo.proposals.items_json</code></td><td>Display only</td></tr>
 <tr><td>Terms Warranty / Warranty Period / Shipping Documents / Bank Document / Letter of Credit</td><td>Selects / Radios / Checkboxes</td><td>Editable</td><td><code>details_json</code></td><td><code>details_json</code></td></tr>
 </tbody></table>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<hr />
 <h3>3.3 Proposal Detail — Addresses Tab (<code>proposal-detail.tsx</code> — <code>/proposals/:id</code>)</h3>
 <p><strong>Linked Tables / Views:</strong></p>
-<ul>
-<li><strong>Read:</strong> <code>d365fo.proposals</code>, <code>crm.vw_account_customeraddress</code>, <code>crm.account</code></li>
-<li><strong>Write:</strong> <code>d365fo.proposals</code> (<code>details_json</code> for billing; <code>shipping_*</code> columns + <code>details_json</code> for shipping)</li>
-</ul>
+<ul><li><strong>Read:</strong> <code>d365fo.proposals</code>, <code>crm.vw_account_customeraddress</code>, <code>crm.account</code></li><li><strong>Write:</strong> <code>d365fo.proposals</code> (<code>details_json</code> for billing; <code>shipping_*</code> columns + <code>details_json</code> for shipping)</li></ul>
 <table><thead><tr><th>Form Section &amp; Field</th><th>Control Type</th><th>Editability / Rules</th><th>Source Table / View &amp; Column</th><th>Saved To</th></tr></thead><tbody>
-<tr><td><strong>Billing Address Lookup</strong></td><td>Dropdown</td><td>Always selectable (<code>Invoice</code> &amp; <code>Primary</code> addresses)</td><td><code>crm.vw_account_customeraddress</code> (<code>addresstypecode_label = &#x27;Invoice&#x27;</code>) + <code>crm.account.address1_*</code></td><td>Populates Customer Address fields, <code>billingLocationId</code>, <code>billingMappedToAx</code></td></tr>
+<tr><td><strong>Billing Address Lookup</strong></td><td>Dropdown</td><td>Always selectable (<code>Invoice</code> &amp; <code>Primary</code> addresses)</td><td><code>crm.vw_account_customeraddress</code> (<code>addresstypecode_label = 'Invoice'</code>) + <code>crm.account.address1_*</code></td><td>Populates Customer Address fields, <code>billingLocationId</code>, <code>billingMappedToAx</code></td></tr>
 <tr><td>Customer Address (Street 1–3, City, State, Zip, Country)</td><td>Text (7 fields)</td><td><strong>Read-only</strong> when <code>Customer</code> AND <code>Mapped to AX = Yes</code></td><td><code>crm.vw_account_customeraddress</code> (<code>line1..3</code>, <code>city</code>, <code>stateorprovince</code>, <code>postalcode</code>, <code>country</code>)</td><td><code>details_json.addressStreet1..3</code>, <code>addressCity</code>, <code>addressState</code>, <code>addressPostalCode</code>, <code>addressCountry</code>, <code>billToAddress</code></td></tr>
 <tr><td>Billing Location ID / Mapped to AX</td><td>Read-only</td><td>Always read-only</td><td><code>crm.vw_account_customeraddress.cf_axrecid</code>, <code>cf_mappedtoax</code></td><td><code>details_json.billingLocationId</code>, <code>billingMappedToAx</code></td></tr>
 <tr><td><strong>Shipping Address Lookup</strong> &amp; Copy Customer</td><td>Dropdown / Button</td><td>Always selectable (<code>Delivery</code>, <code>Alternate Delivery</code>, <code>Third Party Shipping Address</code>)</td><td><code>crm.vw_account_customeraddress</code> (<code>addresstypecode_label IN (...)</code>)</td><td>Populates Shipping Address fields, <code>shippingLocationId</code>, <code>shippingMappedToAx</code></td></tr>
 <tr><td>Shipping Address (Street 1–3, City, State, Postal Code, Country)</td><td>Text (7 fields)</td><td><strong>Read-only</strong> when <code>Customer</code> AND <code>Mapped to AX = Yes</code>; required before <code>Ordered</code></td><td><code>crm.vw_account_customeraddress</code> (<code>line1..3</code>, <code>city</code>, <code>stateorprovince</code>, <code>postalcode</code>, <code>country</code>)</td><td><code>proposals.shipping_street1..3</code>, <code>shipping_city</code>, <code>shipping_state</code>, <code>shipping_postal_code</code>, <code>shipping_country</code></td></tr>
 <tr><td>Shipping Location ID / Mapped to AX</td><td>Read-only</td><td>Always read-only</td><td><code>crm.vw_account_customeraddress.cf_axrecid</code>, <code>cf_mappedtoax</code></td><td><code>details_json.shippingLocationId</code>, <code>shippingMappedToAx</code></td></tr>
 </tbody></table>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<hr />
 <h3>3.4 Proposal Detail — Lines, Sales Notes, Attachments, Revisions &amp; ETO Sections</h3>
 <table><thead><tr><th>Section</th><th>Fields</th><th>Source Table / View &amp; Columns</th><th>Written To</th></tr></thead><tbody>
 <tr><td><strong>Lines Tab</strong></td><td>System, Item Number / Configuration, Description, Qty, Optional, Currency Totals</td><td><code>d365fo.proposals.items_json</code>, <code>totals_json</code></td><td>Edited via Configurator (<strong>Resume / Edit Lines</strong>)</td></tr>
-<tr><td><strong>Sales Order Notes</strong></td><td>Note ID (<code>sales_order_note_id</code>), Note Type (<code>notes_type</code>), Restrictions (<code>restrictions</code>), Details (<code>details</code>)</td><td><code>crm.quote_salesordernotes</code> (filtered by <code>proposalnumberref = proposal_number</code>)</td><td><code>crm.quote_salesordernotes</code> (<code>POST</code>/<code>DELETE</code>)</td></tr>
-<tr><td><strong>Attachments</strong></td><td>File upload (max 25 MB), File Name, Size, Uploaded By, Download/Delete</td><td><code>d365fo.proposal_attachments</code> + Azure Blob Storage</td><td><code>d365fo.proposal_attachments</code> + Azure Blob Storage</td></tr>
-<tr><td><strong>Revisions</strong></td><td>Rev #, Status, Summary, Saved By, Timestamp, View Snapshot</td><td><code>d365fo.proposal_revisions</code> (<code>proposal_id</code>, <code>revision_id</code>, <code>summary</code>, <code>saved_by</code>, <code>status</code>, <code>details_json</code>, <code>items_json</code>)</td><td><code>d365fo.proposal_revisions</code> (on Revise / Activate / Send Email)</td></tr>
-<tr><td><strong>Linked ETO Requests</strong></td><td>ETO #, Stage, Request Type, Machine Type, Custom Details</td><td>ETO App API (<code>/eto-requests?quoteNumber=...</code>)</td><td>ETO App API</td></tr>
+<tr><td><strong>Sales Order Notes</strong></td><td>Note ID (<code>sales_order_note_id</code>), Note Type (<code>notes_type</code>), Restrictions (<code>restrictions</code>), Details (<code>details</code>)</td><td><code>crm.quote_salesordernotes</code> (filtered by <code>proposalnumberref = proposal_number</code>)</td><td><code>crm.quote_salesordernotes</code> (<code>POST</code> / <code>PATCH</code> / <code>DELETE</code>; blocked when Ordered)</td></tr>
+<tr><td><strong>Attachments</strong></td><td>File upload (max 25 MB), File Name, Size, Uploaded By, <strong>In-App Preview</strong> (<code>?inline=1</code>), Download, Delete</td><td><code>d365fo.proposal_attachments</code> + Azure Blob Storage</td><td><code>d365fo.proposal_attachments</code> + Azure Blob Storage (Upload/Delete blocked when Ordered)</td></tr>
+<tr><td><strong>Revisions</strong></td><td>Rev #, Status, Summary, Saved By, Timestamp, View Snapshot PDF, <strong>Sent Email Preview</strong></td><td><code>d365fo.proposal_revisions</code> (<code>proposal_id</code>, <code>revision_id</code>, <code>summary</code>, <code>saved_by</code>, <code>status</code>, <code>details_json</code>, <code>items_json</code>)</td><td><code>d365fo.proposal_revisions</code> (on Revise / Activate / Send Email; blocked when Ordered)</td></tr>
+<tr><td><strong>Linked ETO Requests</strong></td><td>ETO #, Stage, Request Type, Machine Type, Custom Details, <strong>Attach summaries</strong> (<code>ETO Summary ETO-NNNN.pdf</code>)</td><td>ETO App API (<code>/eto-requests?quoteNumber=...</code>)</td><td>ETO App API + <code>d365fo.proposal_attachments</code> (blocked when Ordered)</td></tr>
 </tbody></table>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<hr />
 <h3>3.5 Lifecycle &amp; Pricing Dialogs — Field-to-Table Mapping</h3>
 <table><thead><tr><th>Dialog</th><th>Form Fields &amp; Rules</th><th>Source Tables / Views &amp; Columns</th><th>Written To</th></tr></thead><tbody>
-<tr><td><strong>Finalize &amp; Accept Proposal</strong> (<code>finalize-accept-dialog.tsx</code>)</td><td>Step 1: <strong>Requested Ship Date \</strong><em> (required), <strong>Confirmed Ship Date \</strong></em> (required), Purchase Order file upload (drag &amp; drop, max 25 MB each). Step 2: Preview ACCEPTED PDF + summary of dates &amp; files to attach.</td><td><code>d365fo.proposals</code> (<code>details_json</code>, <code>items_json</code>, <code>layout_json</code>), <code>d365fo.vw_crmfopricelist_commercialtext</code> (<code>itemcommgroup</code>), <code>d365fo.vw_quote_salesgroup_commission_details</code> (<code>discount</code>), <code>d365fo.part_images</code></td><td><code>d365fo.proposals</code> (<code>status=&#x27;accepted&#x27;</code>, <code>details_json.requestedShipDate</code>, <code>details_json.confirmedShipDate</code>), <code>d365fo.proposal_attachments</code> + Azure Blob Storage (PO files, Accepted Proposal PDF, and for Agent: Order Agency Sheet PDF)</td></tr>
-<tr><td><strong>Create Order</strong> (<code>create-order-dialog.tsx</code>)</td><td>Delivery Address dropdown * (required; <code>Delivery</code> type only), read-only Street 1–3 / City / State / Postal Code / Country, Ship Method, Delivery Terms, Named Place</td><td><code>crm.vw_account_customeraddress</code> (<code>addresstypecode_label = &#x27;Delivery&#x27;</code>, <code>line1..3</code>, <code>city</code>, <code>stateorprovince</code>, <code>postalcode</code>, <code>country</code>, <code>cf_axrecid</code>, <code>cf_mappedtoax</code>), <code>crm.fn_prospect_term_options</code> / <code>d365fo.vw_proposal_term_options</code></td><td><code>d365fo.proposals</code> (<code>status=&#x27;ordered&#x27;</code>, <code>shipping_*</code>, <code>details_json.shipMethod</code>, <code>deliveryTerms</code>, <code>namedPlace</code>, <code>shippingLocationId</code>, <code>shippingMappedToAx</code>)</td></tr>
+<tr><td><strong>Finalize &amp; Accept Proposal</strong> (<code>finalize-accept-dialog.tsx</code>)</td><td>Step 1: <strong>Requested Ship Date \</strong><em> (required), <strong>Confirmed Ship Date \</strong></em> (required), Purchase Order file upload (drag &amp; drop, max 25 MB each). Step 2: Preview ACCEPTED PDF + summary of dates &amp; files to attach.</td><td><code>d365fo.proposals</code> (<code>details_json</code>, <code>items_json</code>, <code>layout_json</code>), <code>d365fo.vw_crmfopricelist_commercialtext</code> (<code>itemcommgroup</code>), <code>d365fo.vw_quote_salesgroup_commission_details</code> (<code>discount</code>), <code>d365fo.part_images</code></td><td><code>d365fo.proposals</code> (<code>status='accepted'</code>, <code>details_json.requestedShipDate</code>, <code>details_json.confirmedShipDate</code>), <code>d365fo.proposal_attachments</code> + Azure Blob Storage (PO files, Accepted Proposal PDF, and for Agent: Order Agency Sheet PDF)</td></tr>
+<tr><td><strong>Create Order</strong> (<code>create-order-dialog.tsx</code>)</td><td>Delivery Address dropdown * (required; <code>Delivery</code> type only), read-only Street 1–3 / City / State / Postal Code / Country, Ship Method, Delivery Terms, Named Place</td><td><code>crm.vw_account_customeraddress</code> (<code>addresstypecode_label = 'Delivery'</code>, <code>line1..3</code>, <code>city</code>, <code>stateorprovince</code>, <code>postalcode</code>, <code>country</code>, <code>cf_axrecid</code>, <code>cf_mappedtoax</code>), <code>crm.fn_prospect_term_options</code> / <code>d365fo.vw_proposal_term_options</code></td><td><code>d365fo.proposals</code> (<code>status='ordered'</code>, <code>shipping_*</code>, <code>details_json.shipMethod</code>, <code>deliveryTerms</code>, <code>namedPlace</code>, <code>shippingLocationId</code>, <code>shippingMappedToAx</code>)</td></tr>
 <tr><td><strong>Send Proposal Email</strong> (<code>send-proposal-email-dialog.tsx</code>)</td><td>Read-only <strong>From</strong> (<code>app.app_users.email</code> from Entra ID session), <strong>To</strong> (auto-filled from <code>details_json.contactEmail</code> → <code>crm.contact.emailaddress1</code> → <code>crm.account.emailaddress1</code>), CC, Subject, Body, Attachment checkboxes (Proposal Report PDF; + Order Agency Sheet PDF only when <code>sellingEntity = Agent</code> and <code>status = accepted</code>)</td><td><code>app.user_sessions</code>, <code>d365fo.proposals</code>, <code>d365fo.proposal_attachments</code>, <code>crm.contact.emailaddress1</code>, <code>crm.account.emailaddress1</code></td><td><code>d365fo.proposals</code> (promotes <code>DRAFT-</code> → <code>P-XXXXXXXXXX</code> and <code>draft</code> → <code>sent</code>, saves <code>sentFrom</code>/<code>sentTo</code>/<code>sentDate</code>/<code>sentAt</code>), <code>d365fo.proposal_revisions</code></td></tr>
-<tr><td><strong>Activate Proposal</strong> (<code>mark-proposal-sent-dialog.tsx</code>)</td><td><strong>Sent To \</strong><em>, <strong>Sent Date \</strong></em></td><td><code>d365fo.proposals</code></td><td><code>d365fo.proposals</code> (<code>status=&#x27;sent&#x27;</code>, promotes <code>DRAFT-</code> → <code>P-XXXXXXXXXX</code>, <code>details_json.sentTo/sentDate</code>), <code>d365fo.proposal_revisions</code></td></tr>
+<tr><td><strong>Activate Proposal</strong> (<code>mark-proposal-sent-dialog.tsx</code>)</td><td><strong>Sent To \</strong><em>, <strong>Sent Date \</strong></em></td><td><code>d365fo.proposals</code></td><td><code>d365fo.proposals</code> (<code>status='sent'</code>, promotes <code>DRAFT-</code> → <code>P-XXXXXXXXXX</code>, <code>details_json.sentTo/sentDate</code>), <code>d365fo.proposal_revisions</code></td></tr>
 <tr><td><strong>Add Item Dialog</strong> (<code>quote-add-item-dialog.tsx</code>)</td><td>Configuration, Quantity, Optional, Discount, and when <code>sellingEntity = Agent</code>: <strong>Agency Sales Price</strong> (&gt; 0 required) &amp; calculated <strong>Agency Fee</strong></td><td><code>d365fo.vw_crmfopricelist_commercialtext</code> (<code>itemnumber</code>, <code>configuration</code>, 4 regional prices, <code>itemcommgroup</code>, <code>salesnotes</code>), <code>d365fo.vw_quote_salesgroup_commission_details</code> (<code>discount</code>), <code>d365fo.part_images</code></td><td>Browser <code>localStorage</code> draft (<code>to-quote:items:v1</code>) → <code>d365fo.proposals.items_json</code></td></tr>
 <tr><td><strong>Software Package Agent Dialog</strong> (<code>quote-software-package-agent-dialog.tsx</code>)</td><td>Triggered for <strong>Software Packages</strong> &amp; <strong>Recommended Software</strong> when <code>sellingEntity = Agent</code>. Prompts <strong>Agency Sales Price</strong> (&gt; 0 required) &amp; calculated <strong>Agency Fee</strong> for <strong>non-library lines only</strong>; Horizon Library lines (<code>SC3 = Horiz-LIB</code>) are excluded and added automatically with package discount</td><td><code>d365fo.software_packages</code>, <code>d365fo.software_package_lines</code>, <code>d365fo.vw_crmfopricelist_commercialtext</code> (<code>itemcommgroup</code>, regional prices), <code>d365fo.vw_quote_salesgroup_commission_details</code> (<code>discount</code>)</td><td>Browser <code>localStorage</code> draft → <code>d365fo.proposals.items_json</code> (<code>agencySalesPrice</code>, <code>agencyFee</code>, <code>agencyCommissionDiscount</code>, <code>itemCommGroup</code>)</td></tr>
 </tbody></table>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<hr />
 <h3>3.6 Other Pages &amp; Admin Forms — Table/View Mapping</h3>
 <table><thead><tr><th>Page / Form</th><th>Route</th><th>Key Fields</th><th>Tables / Views Read</th><th>Tables / Stores Written</th></tr></thead><tbody>
-<tr><td><strong>Home Dashboard</strong> (<code>home.tsx</code>)</td><td><code>/</code></td><td>KPI cards (Open Opportunities, Open Proposals, Catalog Parts, Templates), <strong>Recent Proposals</strong> &amp; <strong>Recent Drafts</strong> (displayed above <strong>ETO Requests</strong>), <strong>New Proposal</strong></td><td><code>d365fo.proposals</code>, <code>crm.vw_open_opportunities</code>, <code>d365fo.vw_crmfopricelist_commercialtext</code>, <code>d365fo.quote_templates</code>, <code>crm.eto_requests</code>, <code>crm.eto_users</code>, ETO App API</td><td>None</td></tr>
+<tr><td><strong>Home Dashboard</strong> (<code>home.tsx</code>)</td><td><code>/</code></td><td>6 KPI tiles (Open Opportunities, Open Proposals, <strong>Proposals Accepted</strong>, <strong>Proposal Ordered</strong>, Price List Items, Templates), <strong>Recent Proposals</strong> &amp; <strong>Recent Drafts</strong> (above <strong>ETO Requests</strong>), <strong>New Proposal</strong></td><td><code>d365fo.proposals</code>, <code>crm.vw_open_opportunities</code>, <code>d365fo.vw_crmfopricelist_commercialtext</code>, <code>d365fo.quote_templates</code>, <code>crm.eto_requests</code>, <code>crm.eto_users</code>, ETO App API</td><td>None</td></tr>
 <tr><td><strong>Proposals Grid</strong> (<code>proposals.tsx</code>)</td><td><code>/proposals</code></td><td>Open / All / Archived tabs, search, per-column filters, sort, pagination, <strong>Export to Excel</strong></td><td><code>d365fo.proposals</code></td><td>None</td></tr>
 <tr><td><strong>Opportunities Grid &amp; Detail</strong> (<code>opportunities.tsx</code>, <code>opportunity-detail.tsx</code>)</td><td><code>/opportunities</code>, <code>/opportunities/:id</code></td><td>All 29 CRM opportunity columns, filters, <strong>Export to Excel</strong>, Linked Proposals, <strong>Create Proposal</strong></td><td><code>crm.vw_open_opportunities</code>, <code>d365fo.proposals</code></td><td>Browser <code>localStorage</code> draft on Create Proposal</td></tr>
 <tr><td><strong>Sales Group Grid</strong> (<code>sales-groups.tsx</code>)</td><td><code>/sales-groups</code></td><td><code>salesgroup</code>, <code>salesgroupname</code>, <code>commissiongroup</code>, <code>commissiongroupname</code>, <code>discount</code></td><td><code>d365fo.vw_quote_salesgroup_commission_details</code></td><td>None</td></tr>
@@ -591,34 +539,18 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 <tr><td><strong>Software Packages</strong> (<code>software-packages.tsx</code>)</td><td><code>/software-packages</code></td><td>Package Name, System Type (<code>sc1</code>), ordered lines (<code>item_number</code>, <code>configuration_code</code>, <code>quantity</code>, <code>discount_percent</code>)</td><td><code>d365fo.software_packages</code>, <code>software_package_lines</code>, <code>d365fo.vw_crmfopricelist_commercialtext</code></td><td><code>d365fo.software_packages</code>, <code>software_package_lines</code></td></tr>
 <tr><td><strong>ETO Requests &amp; Creation Dialog</strong> (<code>eto-requests.tsx</code>, <code>eto-request-dialog.tsx</code>)</td><td><code>/eto-requests</code>, Review Proposal</td><td>ETO #, Customer Name, Quote #, Stage, Request Type, Machine Type, Distributor (<code>REP → Yes</code>), Custom Details</td><td>ETO App API, <code>crm.eto_requests</code>, <code>crm.eto_users</code>, <code>crm.vw_open_opportunities</code></td><td>ETO App API</td></tr>
 </tbody></table>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<hr />
 <h2>4. Technical Flows by Functionality</h2>
 <h3>4.1 Selling Entity Commission Pricing &amp; Order Agency Sheet Flow</h3>
-<ol>
-<li><strong>Commission Rate Lookup</strong>: Both <code>GET /api/sales-groups/commission-discount</code> (single item in <code>QuoteAddItemDialog</code>) and <code>POST /api/sales-groups/agency-sheet-rates</code> (batch items for <code>QuoteSoftwarePackageAgentDialog</code>, <code>OrderAgencySheetViewer</code>, and <code>FinalizeAcceptDialog</code>) resolve each item&#x27;s <code>itemcommgroup</code> from the live catalog (<code>getCatalog()</code>) and match <code>(salesGroup, itemCommGroup)</code> against <code>d365fo.vw_quote_salesgroup_commission_details</code>.</li>
-<li><strong>Distributor (<code>Selling Entity = Distributor</code>)</strong>: Automatically fills the line&#x27;s discount percentage with the matched <code>discountPercent</code>.</li>
-<li><strong>Agent (<code>Selling Entity = Agent</code>)</strong>:</li>
-</ol>
-<ul>
-<li><strong>Single Item &amp; Software Packages / Recommended Software</strong>: Line entry captures <strong>Agency Sales Price</strong> (warning popup if 0 or blank) and computes <strong>Agency Fee</strong> = <code>((Actual Price × (Discount % / 100)) + (Agency Sales Price − Actual Price)) × Qty</code>. For Software Packages and Recommended Software, <code>QuoteSoftwarePackageAgentDialog</code> prompts only for non-library lines (<code>!horizonLibrary</code>); Horizon Library lines are excluded from the popup and added automatically with their package discount.</li>
-<li><strong>Order Agency Sheet (<code>buildOrderAgencySheet</code> in <code>lib/order-agency-sheet.ts</code>)</strong>:</li>
-<li><code>Gross Amount = Qty × Actual Price</code></li>
-<li><code>Agency Net = Agency Sales Price × Qty</code> (defaults to <code>Actual Price</code> if no explicit Agency Sales Price was entered)</li>
-<li><code>Discount Amount = (Discount % / 100) × Actual Price × Qty</code></li>
-<li><code>Diff = Agency Net − Gross Amount</code></li>
-<li><code>Agency Commission = Discount Amount + Diff</code></li>
-<li><code>Total Agency Commission = Σ Agency Commission</code> (per currency, excluding Optional items).</li>
-</ul>
-<h3>4.2 Customer Account &amp; AX-Mapped Address Lock Rules (<code>quote-customer-lock.ts</code>)</h3>
+<ol><li><strong>Commission Rate Lookup</strong>: Both <code>GET /api/sales-groups/commission-discount</code> (single item in <code>QuoteAddItemDialog</code>) and <code>POST /api/sales-groups/agency-sheet-rates</code> (batch items for <code>QuoteSoftwarePackageAgentDialog</code>, <code>OrderAgencySheetViewer</code>, and <code>FinalizeAcceptDialog</code>) resolve each item's <code>itemcommgroup</code> from the live catalog (<code>getCatalog()</code>) and match <code>(salesGroup, itemCommGroup)</code> against <code>d365fo.vw_quote_salesgroup_commission_details</code>.</li><li><strong>Distributor (<code>Selling Entity = Distributor</code>)</strong>: Automatically fills the line's discount percentage with the matched <code>discountPercent</code>.</li><li><strong>Agent (<code>Selling Entity = Agent</code>)</strong>:<ul><li><strong>Single Item &amp; Software Packages / Recommended Software</strong>: Line entry captures <strong>Agency Sales Price</strong> (warning popup if 0 or blank) and computes <strong>Agency Fee</strong> = <code>((Actual Price × (Discount % / 100)) + (Agency Sales Price − Actual Price)) × Qty</code>. For Software Packages and Recommended Software, <code>QuoteSoftwarePackageAgentDialog</code> prompts only for non-library lines (<code>!horizonLibrary</code>); Horizon Library lines are excluded from the popup and added automatically with their package discount.</li><li><strong>Order Agency Sheet (<code>buildOrderAgencySheet</code> in <code>lib/order-agency-sheet.ts</code>)</strong>:</li><li><code>Gross Amount = Qty × Actual Price</code></li><li><code>Agency Net = Agency Sales Price × Qty</code> (defaults to <code>Actual Price</code> if no explicit Agency Sales Price was entered)</li><li><code>Discount Amount = (Discount % / 100) × Actual Price × Qty</code></li><li><code>Diff = Agency Net − Gross Amount</code></li><li><code>Agency Commission = Discount Amount + Diff</code></li><li><code>Total Agency Commission = Σ Agency Commission</code> (per currency, excluding Optional items).</li></ul></li></ol>
+<h3>4.2 Customer Account, AX-Mapped Address &amp; Ordered Proposal Lock Rules</h3>
+<p><strong>Customer Account &amp; AX-Mapped Address Locks (<code>quote-customer-lock.ts</code>):</strong></p>
 <p>Applied identically on both <strong>Order Details</strong> (<code>/quote/order-details</code>) and <strong>Proposal Detail</strong> (<code>/proposals/:id</code>):</p>
-<ul>
-<li>When <code>details.customerProspect</code> is <code>Customer</code>:</li>
-<li><strong>Customer fields</strong> (<code>Customer Name</code>, <code>Customer / Prospect</code>, <code>Account Number</code>) are non-editable (<code>readOnly</code> / <code>disabled</code>).</li>
-<li><strong>Contact dropdown</strong> remains enabled so users can switch contacts on the account, while <code>Contact Name</code>, <code>Contact Email</code>, and <code>Contact Phone / Mobile</code> are <code>readOnly</code>.</li>
-<li><strong>Billing &amp; Shipping Address dropdowns</strong> remain enabled so users can pick any account address; whenever the selected or matched address has <code>cf_mappedtoax = true</code> (<code>Mapped to AX = Yes</code>), all Street 1–3, City, State/Province, Postal Code, and Country fields are <code>readOnly</code>. Selecting an address with <code>Mapped to AX = No</code> or working on a <code>Prospect</code> account leaves address fields editable.</li>
-</ul>
+<ul><li>When <code>details.customerProspect</code> is <code>Customer</code>:<ul><li><strong>Customer fields</strong> (<code>Customer Name</code>, <code>Customer / Prospect</code>, <code>Account Number</code>) are non-editable (<code>readOnly</code> / <code>disabled</code>).</li><li><strong>Commercial terms</strong> (<code>Payment Terms</code>, <code>Ship Method</code>, <code>Delivery Terms</code>) are read-only on Proposal Detail.</li><li><strong>Searchable Contact combobox</strong> (<code>ContactLookupCombobox</code>) remains enabled so users can switch contacts on the account (showing <code>Mapped to FO - True / False</code> from <code>crm.contact</code>), while <code>Contact Name</code>, <code>Contact Email</code>, and <code>Contact Phone / Mobile</code> are <code>readOnly</code>.</li><li><strong>Searchable Billing &amp; Shipping Address comboboxes</strong> (<code>AddressLookupCombobox</code>, two-row display, excluding <code>Third Party Shipping Address</code>) remain enabled so users can pick any account address; whenever the selected or matched address has <code>cf_mappedtoax = true</code> (<code>Mapped to AX = Yes</code>), all Street 1–3, City, State/Province, Postal Code, and Country fields are <code>readOnly</code>. Selecting an address with <code>Mapped to AX = No</code> or working on a <code>Prospect</code> account leaves address fields editable.</li></ul></li></ul>
+<p><strong>Ordered / F&amp;O Sales Order Permanent Read-Only Lock (<code>artifacts/api-server/src/lib/proposal-lock.ts</code>):</strong></p>
+<ul><li>Triggered whenever <code>status === &quot;ordered&quot;</code> <strong>or</strong> <code>details.foSalesOrder.salesOrderNumber</code> is non-empty (or <code>app.fo_sales_orders</code> holds a completed / other-environment order).</li><li><strong>Server-side enforcement (HTTP <code>409 Conflict</code>, <code>{ error, locked: true }</code>)</strong>: Blocks <code>POST /api/proposals</code> (upsert on existing), <code>PATCH /api/proposals/:id</code>, <code>DELETE /api/proposals/:id</code>, <code>POST /:id/revisions</code>, <code>POST /:id/send-email</code>, <code>POST /:id/mark-sent</code>, <code>POST/PATCH/DELETE /:id/notes</code>, <code>POST /:id/parse-po</code>, <code>POST/PUT/DELETE /:id/attachments*</code>, <code>POST /:id/eto-summaries</code>, <code>POST /api/eto/requests</code>, and <code>POST /:id/fo-order</code>. <code>buildFoPlan()</code> also emits blocking <code>status</code> and <code>already-ordered</code> errors.</li><li><strong>UI enforcement (<code>proposal-detail.tsx</code>, <code>create-order-dialog.tsx</code>)</strong>: Displays a teal read-only lock banner with the linked F&amp;O SO number, locks all Header and Address inputs/selects/checkboxes/radios, and hides Create Order, Save Changes, Pull/Copy, Attachment Upload/Delete, Sales Note Add/Edit/Delete, Attach ETO Summaries, and all status-changing buttons. Read-only actions (View / Print PDF, Order Agency Sheet, Revision PDF &amp; Sent Email Preview, Attachment Preview / Download) remain available.</li></ul>
 <h3>4.3 Proposal Lifecycle, Ship Dates, Finalization &amp; Email Rules</h3>
-<pre>                      ┌─────────────────────────────────────────────────────────┐
+<pre><code>                      ┌─────────────────────────────────────────────────────────┐
                       │                     Revise (POST /:id/revisions)        │
                       │           Increments Rev #, resets status ──▶ Draft     │
                       ▼                                                         │
@@ -628,80 +560,49 @@ body{max-width:1040px;margin:0 auto;padding:24px 28px;background:#fafcfb;}</styl
 │        │  • Promotes DRAFT- to P-XXXXXXXXXX        │ (sent) │
 └────┬───┘  • Stores sentFrom / sentTo / sentDate    └────┬───┘
      │                                                    │ Finalize &amp; Accept (2 steps)
-     │ Archive (PATCH status=&#x27;archived&#x27;)                  │ • Requires Requested &amp; Confirmed Ship Dates
+     │ Archive (PATCH status='archived')                  │ • Requires Requested &amp; Confirmed Ship Dates
      ├────────────────────────────────────────────────────┤ • Copies dates + PO files to proposal
      ▼                                                    │ • Always attaches Accepted Proposal PDF
 ┌──────────┐                                              │ • If Agent: ALSO attaches Order Agency Sheet PDF
 │ ARCHIVED │                                              ▼
-└──────────┘                                        ┌──────────┐  Return to Active (PATCH status=&#x27;sent&#x27;)
+└──────────┘                                        ┌──────────┐  Return to Active (PATCH status='sent')
                                                     │ ACCEPTED ├───────────────────▶ ACTIVE
                                                     └────┬─────┘
-                                                         │ Create Order (PATCH status=&#x27;ordered&#x27;)
+                                                         │ Create Order (PATCH status='ordered')
                                                          │ • Requires Delivery-only Ship To Address
                                                          ▼
                                                     ┌─────────┐
                                                     │ ORDERED │
-                                                    └─────────┘</pre>
+                                                    └─────────┘</code></pre>
 <p><strong>Proposal Document Bank Details &amp; Letter of Credit Pages (<code>quote-document.tsx</code>, <code>quote-document-pdf.ts</code>):</strong></p>
-<ul>
-<li>Bank Details (<code>.qd-bank-page</code>) and Letter of Credit Procedures (<code>.qd-lc-page</code>) each start on a dedicated page in both browser print and <code>jsPDF</code> export.</li>
-<li>When <code>paymentTerms</code> is Letter of Credit (<code>LC</code>), <code>letterOfCreditFromPaymentAndUsUkIn</code> resolves the default LC procedure from <code>companyCode</code> (<code>usukin</code>) and adjusts currency wording to match the proposal&#x27;s active currency.</li>
-</ul>
+<ul><li>Bank Details (<code>.qd-bank-page</code>) and Letter of Credit Procedures (<code>.qd-lc-page</code>) each start on a dedicated page in both browser print and <code>jsPDF</code> export.</li><li>When <code>paymentTerms</code> is Letter of Credit (<code>LC</code>), <code>letterOfCreditFromPaymentAndUsUkIn</code> resolves the default LC procedure from <code>companyCode</code> (<code>usukin</code>) and adjusts currency wording to match the proposal's active currency.</li></ul>
 <p><strong>Send Email Rules (<code>POST /api/proposals/:id/send-email</code> + <code>SendProposalEmailDialog</code> + <code>proposal-email.ts</code>):</strong></p>
-<ul>
-<li>Available on <strong>Draft</strong>, <strong>Active (<code>sent</code>)</strong>, and <strong>Accepted</strong> proposals (Draft transitions to Active; Active/Accepted retain status).</li>
-<li><strong>Live Microsoft Graph Transport</strong>: Acquires a cached OAuth2 client-credentials token (<code>AZURE_TENANT_ID</code>, <code>ENTRA_CLIENT_ID</code>, <code>ENTRA_CLIENT_SECRET</code>, scope <code>https://graph.microsoft.com/.default</code>, <code>Mail.Send</code> application role) and sends via <code>POST https://graph.microsoft.com/v1.0/users/{from}/sendMail</code> (<code>saveToSentItems: true</code>). When total binary attachment size exceeds 2.5 MB, automatically uses Graph Draft → inline/chunked <code>createUploadSession</code> (3.2 MB chunks) → <code>POST /messages/{id}/send</code> (cleaning up failed drafts). <code>EMAIL_MODE=simulated</code> is supported only when explicitly set for unit tests.</li>
-<li><strong>Sender (<code>from</code>)</strong>: Resolved server-side from <code>signedInUser(res).email</code> and shown read-only in the UI.</li>
-<li><strong>Recipient (<code>to</code>)</strong>: Auto-populated in priority order: (1) <code>details.contactEmail</code>, (2) matched CRM contact email, (3) <code>crm.account.emailaddress1</code>, (4) blank (editable).</li>
-<li><strong>Attachments (<code>resolveProposalEmailAttachments</code>)</strong>: Streams selected stored attachments from Azure Blob Storage (<code>downloadAttachmentStream</code>) and accepts base64 <code>generatedAttachments</code> (Proposal Report PDF / Order Agency Sheet PDF, Express JSON limit raised to 35 MB):</li>
-<li><code>Agent</code> + <code>draft</code> or <code>sent</code>: <strong>Proposal Report PDF</strong> only.</li>
-<li><code>Agent</code> + <code>accepted</code> (activated &amp; finalized): <strong>Proposal Report PDF</strong> + <strong>Order Agency Sheet PDF</strong> (both checked by default).</li>
-<li>Non-<code>Agent</code> (any status): <strong>Proposal Report PDF</strong> only.</li>
-</ul>
-<p><strong>Sales Pool, Named Place &amp; Finalize &amp; Accept Rules:</strong></p>
-<ul>
-<li><strong>Sales Pool (<code>deriveSalesPool</code>)</strong>: Automatically derived on every proposal save/update (<code>&quot;System&quot;</code> for system quotes or Software Only; <code>&quot;Parts&quot;</code> for Tooling/Accessories/Parts) and stored in <code>details.salesPool</code>.</li>
-<li><strong>Named Place (<code>proposal-named-place.ts</code>)</strong>: Auto-populated strictly from <strong>Delivery Address</strong> (<code>City, State, Postal/Zip Code</code> — never Billing/Customer address) on Draft → Active activation and updated live whenever the Delivery Address changes in Proposal Detail or Create Order.</li>
-<li><strong>Finalize &amp; Accept (<code>FinalizeAcceptDialog</code>)</strong>: Step 1 requires <strong>Requested Ship Date</strong>, <strong>Confirmed Ship Date</strong>, and <strong>Customer Reference / RFQ (PO Number)</strong>. On confirmation, automatically creates a Sales Order Note (<code>salesOrderNoteId: &quot;Order Shipping Documents Required&quot;</code>, <code>notesType: &quot;Shipping Notes&quot;</code>, <code>restrictions: &quot;Internal&quot;</code>) listing all selected Shipping Documents (excluding <code>None</code>).</li>
-</ul>
+<ul><li>Available on <strong>Draft</strong> and <strong>Active (<code>sent</code>)</strong> proposals (removed from Accepted and Ordered proposals; Draft transitions to Active, Active retains status).</li><li><strong>Multi-Recipient Chip Inputs &amp; Manual Files</strong>: <strong>To</strong> and <strong>CC</strong> use full-width multi-recipient chip inputs (Enter/Tab/comma/semicolon/paste) with contact quick-pick; an <strong>Add files</strong> button lets users attach additional local files (up to 25 MB each).</li><li><strong>Sent Email Preview</strong>: Full email details (<code>from</code>, <code>to</code>, <code>cc</code>, <code>subject</code>, <code>body</code>, <code>attachments</code>, <code>sentAt</code>, <code>mode</code>) are stored in <code>details_json.sentEmail</code> on both the proposal and the active revision so users can click <strong>Email</strong> on any sent revision to inspect the exact sent message.</li><li><strong>Live Microsoft Graph Transport</strong>: Acquires a cached OAuth2 client-credentials token (<code>AZURE_TENANT_ID</code>, <code>ENTRA_CLIENT_ID</code>, <code>ENTRA_CLIENT_SECRET</code>, scope <code>https://graph.microsoft.com/.default</code>, <code>Mail.Send</code> application role) and sends via <code>POST https://graph.microsoft.com/v1.0/users/{from}/sendMail</code> (<code>saveToSentItems: true</code>). When total binary attachment size exceeds 2.5 MB, automatically uses Graph Draft → inline/chunked <code>createUploadSession</code> (3.2 MB chunks) → <code>POST /messages/{id}/send</code>.</li></ul>
+<p><strong>Sales Pool, Named Place, PO Parsing, ETO Summaries &amp; Finalize &amp; Accept Rules:</strong></p>
+<ul><li><strong>Sales Pool (<code>deriveSalesPool</code>)</strong>: Automatically derived on every proposal save/update (<code>&quot;System&quot;</code> for system quotes or Software Only; <code>&quot;Parts&quot;</code> for Tooling/Accessories/Parts) and stored in <code>details.salesPool</code>.</li><li><strong>Named Place (<code>proposal-named-place.ts</code>)</strong>: Auto-populated strictly from <strong>Delivery Address</strong> (<code>City, State, Postal/Zip Code</code>) on Draft → Active activation and updated live whenever the Delivery Address changes.</li><li><strong>PO Parsing &amp; Delivery Address Verification (<code>POST /api/proposals/:id/parse-po</code>, <code>lib/po-parser.ts</code>)</strong>: In Finalize &amp; Accept Step 1, uploading a Customer PO PDF/text file automatically extracts the PO Number (pre-filling Customer Reference / RFQ) and compares the PO ship-to address against the proposal's Delivery Address, surfacing a Delivery Address mismatch warning popup if they differ.</li><li><strong>ETO Summary PDFs (<code>POST /api/proposals/:id/eto-summaries</code>, <code>lib/eto-summary.ts</code>)</strong>: Automatically generates and attaches <code>&quot;ETO Summary ETO-NNNN.pdf&quot;</code> (Sales view) for all ETO requests linked to the proposal number or ETO lines after Finalize &amp; Accept and before Create Order checks.</li><li><strong>Order Agency Sheet Visibility</strong>: Shown on Proposal Detail only when the linked Opportunity's <strong>Selling Entity</strong> is <code>Agent</code> (<code>isAgentSellingEntity</code>).</li></ul>
 <h3>4.4 Dynamics 365 F&amp;O Direct Sales Order Integration (<code>fo-client.ts</code>, <code>fo-lookups.ts</code>, <code>fo-order.ts</code>, <code>routes/fo-orders.ts</code>)</h3>
-<ul>
-<li><strong>Pre-Flight Readiness Checks (<code>GET /api/proposals/:id/fo-order</code>)</strong>: Queries <code>crm.vw_proposal_opportunities</code> (additional support, <code>cf_mappedtoax</code>, <code>contact_ax_status</code>, <code>cf_contactnumber</code>, company customer group), <code>d365fo.vw_sales_users</code> (personnel number), F&amp;O <code>CustomersV3</code> (verifies customer exists in <code>dataAreaId</code> and falls back to <code>CustomerGroupId</code> when CRM customer group is blank), F&amp;O <code>ContactPersons</code> (verifies <code>ContactPersonId</code> is active and belongs to the customer&#x27;s <code>PartyNumber</code>; omits with warning otherwise), F&amp;O <code>ReleasedProductsV2</code> (verifies every line item is released for the company), and checks for existing orders by <code>CRMQuoteNum</code>.</li>
-<li><strong>Background Order Creation (<code>POST /api/proposals/:id/fo-order</code>, polled via <code>GET /:id/fo-order/progress</code>)</strong>: Persists per-environment progress in <code>app.fo_sales_orders</code> (keyed by <code>proposal_id, base_url</code> so UAT and PROD are tracked independently) with a per-proposal lock. Creates in sequence:</li>
-</ul>
-<ol>
-<li><strong>Header (<code>SalesOrderHeadersV2</code>)</strong> — <code>dataAreaId</code>, Delivery Address &amp; <code>DeliveryAddressLocationId</code>, Ship Dates, <code>CRMQuoteNum</code>/<code>OrderIDCRM</code>/<code>ScribeCRMKey</code>, <code>PurchOrderFormNum</code>, delivery contact &amp; verified <code>ContactPersonId</code>, <code>SalesOrderPoolId</code>, <code>CommissionSalesRepresentativeGroupId</code>, <code>CustGroup</code>, <code>AgencyOrder</code>, <code>ExportReason</code> (Named Place), <code>InReview: &quot;Yes&quot;</code>.</li>
-<li><strong>Notes (<code>SalesOrderHeaderDocumentAttachments</code>, <code>SO Note</code>)</strong> — from <code>crm.quote_salesordernotes</code>.</li>
-<li><strong>Charges (<code>TOSalesOrderHeaderChargeV2</code>)</strong> — built-in Fee items (<code>Fee-100</code> … <code>Fee-340</code>, overrideable via <code>FO_CHARGE_CODES</code>); service items (<code>SRVTO-*</code>, <code>Fee-Calib</code>, <code>Fee-Train</code>, <code>Fee-Rigging</code>) remain order lines.</li>
-<li><strong>Lines (<code>SalesOrderLinesV3</code>)</strong> — non-Optional lines with ETO/TBC item resolution, Agency/Distributor commission fields, and catalog classifications.</li>
-<li><strong>Files (<code>SalesOrderHeaderDocumentAttachments</code>, <code>SO File</code>)</strong> — every proposal attachment streamed from Azure Blob Storage.</li>
-</ol>
-<ul>
-<li><strong>Idempotent Resume &amp; PROD Safeguards</strong>: If any step fails, <strong>Continue</strong> checks existing records in F&amp;O (<code>CRMQuoteNum</code>, note name, <code>ChargeLineNumber</code>, <code>CustomersLineNumber</code>, attachment description) and sends only missing items. When targeting PROD (<code>FO_ENVIRONMENT=PROD</code> or non-sandbox <code>FO_BASE_URL</code>), the UI shows a red <strong>PROD</strong> badge and requires an explicit confirmation checkbox before creating a real sales order.</li>
-</ul>
+<ul><li><strong>Pre-Flight Readiness Checks (<code>GET /api/proposals/:id/fo-order</code>)</strong>: Queries <code>crm.vw_proposal_opportunities</code> (additional support, customer group), <strong><code>crm.contact</code> live</strong> via <code>orderContact()</code> (selected proposal <code>contactId</code> first, else opportunity's <code>parentcontactid</code>; checks <code>cf_mappedtoax = True</code>, <code>is_deleted</code>, <code>parentcustomerid</code>, and company-specific <code>cf_contactnumberus/uk/in/cn</code>), <code>d365fo.vw_sales_users</code> (personnel number), F&amp;O <code>CustomersV3</code> (verifies customer exists in <code>dataAreaId</code> and falls back to <code>CustomerGroupId</code>), F&amp;O <code>ContactPersons</code> (verifies <code>ContactPersonId</code> is active and belongs to the customer's <code>PartyNumber</code>), F&amp;O <code>ReleasedProductsV2</code>, and duplicate-order check by <code>CRMQuoteNum</code>. Blocks with hard errors if the proposal is already Ordered or linked to an F&amp;O Sales Order.</li><li><strong>Background Order Creation (<code>POST /api/proposals/:id/fo-order</code>, polled via <code>GET /:id/fo-order/progress</code>)</strong>: Persists per-environment progress in <code>app.fo_sales_orders</code> (keyed by <code>proposal_id, base_url</code> so UAT and PROD are tracked independently) with a per-proposal lock. Creates in sequence:<ol><li><strong>Header (<code>SalesOrderHeadersV2</code>)</strong> — <code>dataAreaId</code>, Delivery Address &amp; <code>DeliveryAddressLocationId</code>, Ship Dates, <code>CRMQuoteNum</code>/<code>OrderIDCRM</code>/<code>ScribeCRMKey</code>, <code>PurchOrderFormNum</code>, delivery contact &amp; verified <code>ContactPersonId</code>, <code>SalesOrderPoolId</code>, <code>CommissionSalesRepresentativeGroupId</code>, <code>CustGroup</code>, <code>AgencyOrder</code>, <code>ExportReason</code> (Named Place), <code>InReview: &quot;Yes&quot;</code>.</li><li><strong>Notes (<code>SalesOrderHeaderDocumentAttachments</code>, <code>SO Note</code>)</strong> — from <code>crm.quote_salesordernotes</code>.</li><li><strong>Charges (<code>TOSalesOrderHeaderChargeV2</code>)</strong> — built-in Fee items (<code>Fee-100</code> … <code>Fee-340</code>, overrideable via <code>FO_CHARGE_CODES</code>); service items (<code>SRVTO-*</code>, <code>Fee-Calib</code>, <code>Fee-Train</code>, <code>Fee-Rigging</code>) remain order lines.</li><li><strong>Lines (<code>SalesOrderLinesV3</code>)</strong> — non-Optional lines with ETO/TBC item resolution, Agency/Distributor commission fields, and catalog classifications.</li><li><strong>Files (<code>SalesOrderHeaderDocumentAttachments</code>, <code>SO File</code>)</strong> — every proposal attachment streamed from Azure Blob Storage.</li></ol></li><li><strong>Idempotent Resume &amp; PROD Safeguards</strong>: If any step fails, <strong>Continue</strong> checks existing records in F&amp;O (<code>CRMQuoteNum</code>, note name, <code>ChargeLineNumber</code>, <code>CustomersLineNumber</code>, attachment description) and sends only missing items. When targeting PROD (<code>FO_ENVIRONMENT=PROD</code> or non-sandbox <code>FO_BASE_URL</code>), the UI shows a red <strong>PROD</strong> badge and requires an explicit confirmation checkbox before creating a real sales order.</li></ul>
 <h3>4.5 Azure Blob Storage &amp; Product Picture Renditions</h3>
-<ul>
-<li><strong>Proposal Attachments (<code>attachment-storage.ts</code>)</strong>: Streams uploads/downloads directly to/from Azure Blob Storage (<code>AZURE_STORAGE_BLOB_ENDPOINT</code>, <code>AZURE_STORAGE_CONTAINER_NAME</code>, <code>AZURE_STORAGE_TENANT_ID</code>/<code>CLIENT_ID</code>/<code>CLIENT_SECRET</code>) with <code>azure-blob:</code> prefix in <code>d365fo.proposal_attachments.storage_path</code>.</li>
-<li><strong>Product Pictures (<code>sharepoint-images.ts</code>, <code>picture-renditions.ts</code>, <code>picture-store.ts</code>)</strong>: SharePoint folder index refreshes in the background (every 10 min); <code>sharp</code> builds <code>thumb</code> (480×360) and <code>view</code> (1600×1200) JPEG renditions stored in Azure Blob Storage and served from memory/blob cache so SharePoint Graph API is never on the user viewing path.</li>
-</ul>
-<hr style='border:0;border-top:1px solid #d9e5df;margin:12px 0;'/>
+<ul><li><strong>Proposal Attachments (<code>attachment-storage.ts</code>)</strong>: Streams uploads/downloads directly to/from Azure Blob Storage (<code>AZURE_STORAGE_BLOB_ENDPOINT</code>, <code>AZURE_STORAGE_CONTAINER_NAME</code>, <code>AZURE_STORAGE_TENANT_ID</code>/<code>CLIENT_ID</code>/<code>CLIENT_SECRET</code>) with <code>azure-blob:</code> prefix in <code>d365fo.proposal_attachments.storage_path</code>.</li><li><strong>Product Pictures (<code>sharepoint-images.ts</code>, <code>picture-renditions.ts</code>, <code>picture-store.ts</code>)</strong>: SharePoint folder index refreshes in the background (every 10 min); <code>sharp</code> builds <code>thumb</code> (480×360) and <code>view</code> (1600×1200) JPEG renditions stored in Azure Blob Storage and served from memory/blob cache so SharePoint Graph API is never on the user viewing path.</li></ul>
+<hr />
 <h2>5. Complete REST API Reference (<code>/api</code>)</h2>
 <table><thead><tr><th>Router</th><th>Method &amp; Endpoint</th><th>Description</th></tr></thead><tbody>
 <tr><td><strong>Health</strong></td><td><code>GET /api/healthz</code></td><td>Service liveness check (public)</td></tr>
 <tr><td><strong>Auth</strong></td><td><code>GET /api/login</code>, <code>GET /api/auth/callback</code>, <code>GET /api/me</code>, <code>POST /api/logout</code></td><td>Microsoft Entra ID OIDC PKCE login, Admin Console access &amp; <code>vw_sales_users</code> role check, session hydration &amp; sign-out</td></tr>
 <tr><td><strong>Catalog / Parts</strong></td><td><code>GET /api/parts</code>, <code>/export</code>, <code>/:itemNumber</code>, <code>POST /api/parts/commercial-text</code>, <code>POST /api/parts/refresh</code>, <code>GET /api/catalog/summary</code>, <code>/filters</code>, <code>/quote/classifications</code></td><td>Live 2027 catalog from <code>d365fo.vw_crmfopricelist_commercialtext</code> with worker-role price filtering and Excel export</td></tr>
 <tr><td><strong>Sales Groups</strong></td><td><code>GET /api/sales-groups</code>, <code>GET /api/sales-groups/filters</code>, <code>GET /api/sales-groups/by-sales-group</code>, <code>GET /api/sales-groups/commission-discount</code>, <code>POST /api/sales-groups/agency-sheet-rates</code></td><td>Commission rate grid, single-item &amp; batch rate lookups from <code>d365fo.vw_quote_salesgroup_commission_details</code></td></tr>
-<tr><td><strong>ETO Requests</strong></td><td><code>GET /api/eto/requests/mine</code>, <code>GET /api/eto/requests</code>, <code>GET /api/eto/read/*</code>, <code>POST /api/eto/requests</code></td><td>User&#x27;s ETO requests (<code>crm.eto_requests</code>/<code>crm.eto_users</code>), proposal-linked ETOs, and ETO App proxy</td></tr>
+<tr><td><strong>ETO Requests</strong></td><td><code>GET /api/eto/requests/mine</code>, <code>GET /api/eto/requests</code>, <code>GET /api/eto/read/*</code>, <code>POST /api/eto/requests</code></td><td>User's ETO requests (<code>crm.eto_requests</code>/<code>crm.eto_users</code>), proposal-linked ETOs, and ETO App proxy</td></tr>
 <tr><td><strong>Part Images</strong></td><td><code>GET /api/part-images</code>, <code>POST /api/part-images/primary</code>, <code>/upload-url</code>, <code>/</code>, <code>PUT /reorder</code>, <code>GET /:id/file</code>, <code>GET /sp/:driveItemId/file</code>, <code>GET /status</code>, <code>DELETE /:id</code></td><td>Product images &amp; SharePoint fixed-size renditions served from Azure Blob Storage</td></tr>
 <tr><td><strong>Part Placements</strong></td><td><code>GET/POST /api/parts/:itemNumber/placements</code>, <code>PUT/DELETE /api/parts/:itemNumber/placements/:placementId</code></td><td>Quote Configurator Location records (Admin writes)</td></tr>
 <tr><td><strong>Opportunities</strong></td><td><code>GET /api/opportunities</code>, <code>/export</code>, <code>/filters</code>, <code>/summary</code>, <code>/columns</code>, <code>/contacts</code> (includes <code>accountEmail</code>), <code>/addresses</code>, <code>/sales-groups</code>, <code>/prospect-terms</code>, <code>/:id</code></td><td>Read-only Dynamics CRM opportunities, contacts, account email, addresses (<code>cf_mappedtoax</code>, <code>cf_axrecid</code>), and AX commercial terms</td></tr>
 <tr><td><strong>Proposals</strong></td><td><code>GET /api/proposals</code>, <code>/export</code> (`?view=open\</td><td>activated\</td><td>all\</td><td>archived<code>), </code>/:id<code>, </code>POST /api/proposals<code>, </code>PATCH /api/proposals/:id<code>, </code>DELETE /api/proposals/:id`</td><td>Full Proposal CRUD (<code>opportunityid</code> persisted on create/update/revision), lifecycle transitions, Sales Pool, Named Place, Ship Dates, Excel export</td></tr>
-<tr><td></td><td><code>POST /api/proposals/:id/revisions</code>, <code>POST /:id/send-email</code>, <code>POST /:id/mark-sent</code></td><td>Revision snapshots, live Microsoft Graph email delivery with real PDF/Blob attachments, and Draft→Active (<code>DRAFT-</code>→<code>P-XXXXXXXXXX</code>) promotion</td></tr>
-<tr><td></td><td><code>GET/POST /api/proposals/:id/fo-order</code>, <code>GET /api/proposals/:id/fo-order/progress</code></td><td>Dynamics 365 F&amp;O pre-flight readiness checks, background Sales Order creation (Header → Notes → Charges → Lines → SO File), and resumable progress polling</td></tr>
-<tr><td></td><td><code>POST/DELETE /api/proposals/:id/notes(/:noteId)</code></td><td>Add or delete Sales Order Notes in <code>crm.quote_salesordernotes</code></td></tr>
-<tr><td></td><td><code>POST /api/proposals/:id/attachments/upload</code>, <code>GET /:id/attachments/:attachmentId/download</code>, <code>DELETE /:id/attachments/:attachmentId</code></td><td>Streaming Azure Blob Storage attachment upload, download, and deletion</td></tr>
+<tr><td></td><td><code>POST /api/proposals/:id/revisions</code>, <code>POST /:id/send-email</code>, <code>POST /:id/mark-sent</code>, <code>POST /:id/parse-po</code>, <code>POST /:id/eto-summaries</code></td><td>Revision snapshots, live Microsoft Graph email delivery with Sent Email Preview, Draft→Active promotion, PO PDF/text parsing &amp; Delivery Address check, and automatic ETO Summary PDF attachment (all return HTTP 409 when Ordered)</td></tr>
+<tr><td></td><td><code>GET/POST /api/proposals/:id/fo-order</code>, <code>GET /api/proposals/:id/fo-order/progress</code></td><td>Dynamics 365 F&amp;O pre-flight readiness checks (live <code>crm.contact</code> + F&amp;O checks), background Sales Order creation (Header → Notes → Charges → Lines → SO File), and resumable progress polling (returns HTTP 409 once Ordered/linked)</td></tr>
+<tr><td></td><td><code>POST/PATCH/DELETE /api/proposals/:id/notes(/:noteId)</code></td><td>Add, edit, or delete Sales Order Notes in <code>crm.quote_salesordernotes</code> (returns HTTP 409 when Ordered)</td></tr>
+<tr><td></td><td><code>POST /api/proposals/:id/attachments/upload-url</code>, <code>PUT /:id/attachments/upload/:uploadId</code>, <code>POST /:id/attachments</code>, <code>GET /:id/attachments/:attachmentId/download(?inline=1)</code>, <code>DELETE /:id/attachments/:attachmentId</code></td><td>Streaming Azure Blob Storage attachment upload, inline preview/download, and deletion (uploads/deletes return HTTP 409 when Ordered)</td></tr>
 <tr><td><strong>Templates &amp; Users</strong></td><td><code>GET /api/users</code>, <code>GET/POST /api/templates</code>, <code>GET/PATCH/DELETE /api/templates/:templateId</code>, <code>PUT /api/templates/:templateId/shares</code></td><td>User directory, System &amp; User templates, sharing</td></tr>
 <tr><td><strong>Software Packages</strong></td><td><code>GET/POST /api/software-packages</code>, <code>GET/PUT/DELETE /api/software-packages/:packageId</code></td><td>Horizon software bundle definitions (Admin writes)</td></tr>
 </tbody></table>
+</div>
 </body>
 </html>

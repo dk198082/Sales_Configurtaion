@@ -23,6 +23,9 @@ import { QuoteHorizontalToolingStep } from "@/components/quote-horizontal-toolin
 import { QuoteTorsionToolingStep } from "@/components/quote-torsion-tooling-step";
 import { QuoteMetalImpactStep } from "@/components/quote-metal-impact-step";
 import { METAL_IMPACT, hasQuotedMetalImpact } from "@/lib/quote-metal-impact";
+import { QuoteHardnessForceRangeStep } from "@/components/quote-hardness-force-range-step";
+import { QuoteHardnessToolingStep } from "@/components/quote-hardness-tooling-step";
+import { HARDNESS_SYSTEM, hasQuotedHardnessMachine, isHardnessSubclass, type HardnessForceRangeStep } from "@/lib/quote-hardness";
 import { QuoteServiceOptions } from "@/components/quote-service-options";
 import { isSoftwareCatalogStep } from "@/lib/quote-software";
 import { hasQuotedImpact, isImpactFamily, isNotcherFamily, machineAddedHref, PLAS_IMPAC, type PlasImpacStep } from "@/lib/plas-impac";
@@ -48,6 +51,7 @@ type Props = {
   storageError: boolean;
   plasStep?: PlasImpacStep;
   concreteBaseStep?: boolean;
+  hardnessForceRangeStep?: HardnessForceRangeStep;
   onNavigate: (href: string) => void;
   onChoose: (value: string) => void;
   onChooseClassification3: (value: string) => void;
@@ -55,12 +59,13 @@ type Props = {
   onInvalidSelection: () => void;
 };
 
-export function ClassificationStep({ priceList, priceListId, quote, quoteType, quoteTypeId, isNewSystem, classification, classification3, selectingClassification3, next, laterStep, storageError, onChoose, onChooseClassification3, onInvalidClassification3, onInvalidSelection, plasStep, concreteBaseStep, onNavigate }: Props) {
+export function ClassificationStep({ priceList, priceListId, quote, quoteType, quoteTypeId, isNewSystem, classification, classification3, selectingClassification3, next, laterStep, storageError, onChoose, onChooseClassification3, onInvalidClassification3, onInvalidSelection, plasStep, concreteBaseStep, hardnessForceRangeStep, onNavigate }: Props) {
   const isToolingOnly = quoteTypeId === "tooling-accessories";
   const isOrderDetails = laterStep?.id === "order-details";
   const skipClassificationCheck = isToolingOnly || isOrderDetails;
   const isPlasPath = isNewSystem && classification === PLAS_IMPAC;
   const isMetalPath = isNewSystem && classification === METAL_IMPACT;
+  const isHardnessPath = isNewSystem && classification === HARDNESS_SYSTEM;
   const options = useGetQuoteClassifications({ query: { staleTime: 60_000, enabled: !skipClassificationCheck } });
   const validSelection = !!classification && !!options.data?.some((option) => option.label === classification);
   const needsClassification3 = isNewSystem && !isOrderDetails && (selectingClassification3 || next);
@@ -82,14 +87,16 @@ export function ClassificationStep({ priceList, priceListId, quote, quoteType, q
     : quote.items.some((item) => item.systemNumber !== null);
   const hasImpact = hasQuotedImpact(quote.items, classification3, quote.activeSystemNumber);
   const hasMetalImpact = hasQuotedMetalImpact(quote.items, classification3, quote.activeSystemNumber);
+  const hasHardnessMachine = hasQuotedHardnessMachine(quote.items, classification3, quote.activeSystemNumber);
   const hasNotcher = quote.items.some((item) => item.source?.kind === "machine" && item.source.quoteType === "new-system" &&
     item.source.classification1 === PLAS_IMPAC && isNotcherFamily(item.source.classification3) && quoteItemSystemNumber(item) === quote.activeSystemNumber);
   const nextHref = laterStep?.id === "another-system" ? null : laterStep ? navigation.next :
     plasStep ? (plasStep !== "notcher" && hasNotcher ? "/quote/tooling-accessories" : null) :
     isPlasPath ? (hasImpact ? "/quote/notcher" : null) :
     isMetalPath ? (hasMetalImpact ? "/quote/concrete-base" : null) :
+    isHardnessPath ? (hasHardnessMachine ? "/quote/force-range" : null) :
     isNewSystem ? (hasActiveSystem ? "/quote/tooling-accessories" : null) : "/quote/tooling-accessories";
-  const nextTitle = laterStep ? navigation.nextTitle : isPlasPath && !plasStep ? "Include Notcher?" : isMetalPath ? "Include Concrete Base?" : "Select Tooling/Accessories";
+  const nextTitle = laterStep ? navigation.nextTitle : isPlasPath && !plasStep ? "Include Notcher?" : isMetalPath ? "Include Concrete Base?" : isHardnessPath ? "Include Force Range Extension?" : "Select Tooling/Accessories";
 
   useEffect(() => {
     if (!skipClassificationCheck && (next || selectingClassification3) && options.data && !validSelection) onInvalidSelection();
@@ -127,6 +134,13 @@ export function ClassificationStep({ priceList, priceListId, quote, quoteType, q
     return <QuoteMetalImpactStep key={concreteBaseStep ? "concrete-base" : "accessories"}
       stage={concreteBaseStep ? "concrete-base" : "accessories"} priceListId={priceListId} storageError={storageError}
       quote={quote} modelType={classification3} />;
+  }
+  if (ready && isHardnessPath && isHardnessSubclass(classification3) && hardnessForceRangeStep) {
+    return <QuoteHardnessForceRangeStep key={hardnessForceRangeStep} stage={hardnessForceRangeStep}
+      priceListId={priceListId} storageError={storageError} quote={quote} modelType={classification3} />;
+  }
+  if (ready && isHardnessPath && isHardnessSubclass(classification3) && laterStep?.id === "tooling-accessories") {
+    return <QuoteHardnessToolingStep priceListId={priceListId} storageError={storageError} quote={quote} modelType={classification3} />;
   }
   if (ready && isNewSystem && isModelToolingSystem(classification) && classification3 && laterStep?.id === "tooling-accessories") {
     return <QuoteModelToolingStep systemType={classification} priceListId={priceListId} storageError={storageError} quote={quote} modelType={classification3} />;
@@ -200,7 +214,7 @@ export function ClassificationStep({ priceList, priceListId, quote, quoteType, q
                 <span className="text-lg font-bold">{systemTypeLabel(option.label)}</span>
                 <ArrowRight aria-hidden="true" className="h-4 w-4 text-accent group-hover:translate-x-1 transition-transform" />
               </span>
-              <span className="text-xs text-muted-foreground mt-4">{option.count} Machine {option.count === 1 ? "part" : "parts"}</span>
+              <span className="text-xs text-muted-foreground mt-4">{option.count} System {option.count === 1 ? "Option" : "Options"}</span>
             </button>
           ))}
         </div>

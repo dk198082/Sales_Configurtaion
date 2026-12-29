@@ -772,7 +772,8 @@ function documentLine(item: QuoteItem, region: RegionKey, position: number, syst
     key: quoteItemKey(item), position, itemNumber: item.itemNumber,
     displayItemNumber: item.displayItemNumber?.trim() || null,
     etoRequestNumber: item.etoRequestNumber?.trim() || null,
-    description: item.description,
+    // ETO lines carry the ART lead time; it is printed with the description.
+    description: item.leadTime?.trim() ? `${item.description} (Lead time: ${item.leadTime.trim()})` : item.description,
     configurationCode: item.configurationCode, configurationName: item.configurationName, quantity: item.quantity, currency, discount,
     listUnitCents, netUnitCents, listCents, netCents, discountCents: listCents === null || netCents === null ? null : listCents - netCents,
     problem, systemNumber,

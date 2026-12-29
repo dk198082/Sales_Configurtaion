@@ -81,7 +81,7 @@ function formatScope(p: ProposalSummary): string {
 
 export default function ProposalsPage() {
   const [, navigate] = useLocation();
-  const { user, isAdmin } = useWorkingAs();
+  const { user, canSeeAll: isAdmin } = useWorkingAs();
   const salesOwner = !isAdmin && user ? user.name.trim() : undefined;
 
   const [search, setSearch] = useState("");

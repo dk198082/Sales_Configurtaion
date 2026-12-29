@@ -31,15 +31,19 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-export type AppUserRole = "sales" | "admin";
+export type AppUserRole = "sales" | "manager" | "coordinator" | "admin";
 
 export function getUserRole(user: Pick<AppUser, "name"> | null | undefined): AppUserRole {
   return user?.name.trim().toLowerCase() === "admin" ? "admin" : "sales";
 }
 
-export function formatWorkingAsLabel(user: Pick<AppUser, "name">, signedInRole?: AppUserRole): string {
+export function formatWorkingAsLabel(user: Pick<AppUser, "name">, signedInRole?: AppUserRole, coordinatorGroup?: 1 | 2 | null): string {
   const role = signedInRole ?? getUserRole(user);
-  if (signedInRole) return `${user.name} (${role === "admin" ? "Admin" : "Sales"})`;
+  if (signedInRole) {
+    const label = role === "admin" ? "Admin" : role === "manager" ? "Sales Manager"
+      : role === "coordinator" ? `Coordinator${coordinatorGroup ? ` ${coordinatorGroup}` : ""}` : "Sales";
+    return `${user.name} (${label})`;
+  }
   return role === "admin" ? "Admin" : `${user.name} (Sales)`;
 }
 
@@ -50,6 +54,13 @@ export function useWorkingAs(): {
   user: AppUser | null;
   role: AppUserRole;
   isAdmin: boolean;
+  /**
+   * Admin and Sales Manager: every RM's opportunities and proposals. Coordinator: no "mine" filter either; the
+   * server limits them to their team's records. None of them but Admin can change master data.
+   */
+  canSeeAll: boolean;
+  /** Coordinators cannot create or change Template Proposals. */
+  canEditTemplates: boolean;
   isLoading: boolean;
   isError: boolean;
 } {
@@ -60,11 +71,15 @@ export function useWorkingAs(): {
   if (auth.status === "signed-in") {
     const me = auth.user;
     const user: AppUser = list.find((entry) => entry.id === me.id) ?? { id: me.id, name: me.name, email: me.email } as AppUser;
-    return { users: list, user, role: me.role, isAdmin: me.role === "admin", isLoading: false, isError: false };
+    return {
+      users: list, user, role: me.role, isAdmin: me.role === "admin",
+      canSeeAll: me.role === "admin" || me.role === "manager" || me.role === "coordinator",
+      canEditTemplates: me.role !== "coordinator", isLoading: false, isError: false,
+    };
   }
   const selected = id != null ? list.find((entry) => entry.id === id) ?? null : null;
   const fallback = list.find((entry) => entry.name.toLowerCase() === DEFAULT_TEST_USER_NAME.toLowerCase()) ?? null;
   const user = selected ?? fallback;
   const role = getUserRole(user);
-  return { users: list, user, role, isAdmin: role === "admin", isLoading: users.isLoading, isError: users.isError };
+  return { users: list, user, role, isAdmin: role === "admin", canSeeAll: role === "admin", canEditTemplates: true, isLoading: users.isLoading, isError: users.isError };
 }

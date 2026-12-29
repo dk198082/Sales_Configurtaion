@@ -7,6 +7,7 @@ import type { QuoteDocumentDetails } from "@/lib/quote-document";
 import { fetchAgencySheetRates } from "@/lib/sales-groups-api";
 import { buildOrderAgencySheet, type OrderAgencySheetModel } from "@/lib/order-agency-sheet";
 import { QuoteDocumentViewer } from "@/components/quote-document-generator";
+import { orderAgencySheetBaseName } from "@/lib/quote-document-pdf";
 
 function formatMoneyCell(value: number | null, currency: string): string {
   if (value === null) return "—";
@@ -377,7 +378,7 @@ export function OrderAgencySheetViewer({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Order-Agency-Sheet-${displayProposalNumber}.csv`;
+    a.download = `${orderAgencySheetBaseName(displayProposalNumber, revisionNumber ?? 1)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -385,6 +386,7 @@ export function OrderAgencySheetViewer({
   return (
     <QuoteDocumentViewer
       title={`Order Agency Sheet — ${displayProposalNumber}`}
+      documentTitle={orderAgencySheetBaseName(displayProposalNumber, revisionNumber ?? 1)}
       onClose={onClose}
     >
       <OrderAgencySheetDocument

@@ -151,15 +151,44 @@ export async function getEtoForm(): Promise<EtoFormOptions> {
 
 export type EtoSummaryResult = {
   configured: boolean;
-  attached: { etoNumber: string; fileName: string; attachmentId: number; replaced: boolean }[];
+  attached: { etoNumber: string; fileName: string; attachmentId: number; replaced: boolean; unchanged?: boolean }[];
   skipped: { etoNumber: string; reason: string }[];
   error?: string;
 };
 
 /** Attaches (or refreshes) one PDF summary per ETO request of the proposal, as proposal attachments. */
-export async function attachEtoSummaries(proposalId: number): Promise<EtoSummaryResult> {
+export async function attachEtoSummaries(proposalId: number, options: { syncLines?: boolean } = {}): Promise<EtoSummaryResult> {
   const base = `${(import.meta.env?.BASE_URL ?? "/").replace(/\/$/, "")}/api/proposals`;
-  return readJson(await fetch(`${base}/${proposalId}/eto-summaries`, { method: "POST" }), "Could not attach the ETO summaries.");
+  const qs = options.syncLines === false ? "?sync=0" : "";
+  return readJson(await fetch(`${base}/${proposalId}/eto-summaries${qs}`, { method: "POST" }), "Could not attach the ETO summaries.");
+}
+
+export type EtoLineSyncResult = {
+  configured: boolean;
+  changes: {
+    etoNumber: string;
+    itemNumber: string;
+    price?: { from: number | null; to: number; currency: string };
+    description?: { from: string; to: string };
+    leadTime?: { from: string | null; to: string };
+  }[];
+  skipped: { etoNumber: string; reason: string }[];
+  error?: string;
+};
+
+/** Writes the ETO app's ART final output (price, lead time, description) into the proposal's ETO lines. */
+export async function syncEtoLines(proposalId: number): Promise<EtoLineSyncResult> {
+  const base = `${(import.meta.env?.BASE_URL ?? "/").replace(/\/$/, "")}/api/proposals`;
+  return readJson(await fetch(`${base}/${proposalId}/eto-lines/sync`, { method: "POST" }), "Could not update the ETO lines.");
+}
+
+/** "ETO-1 (ETO-0010): price, lead time, description updated from the ETO app" */
+export function etoLineSyncMessage(r: EtoLineSyncResult): string | null {
+  if (!r.changes.length) return null;
+  return r.changes.map((c) => {
+    const what = [c.price && "price", c.leadTime && "lead time", c.description && "description"].filter(Boolean).join(", ");
+    return `${c.itemNumber} (${c.etoNumber}): ${what} updated from the ETO app`;
+  }).join(" · ");
 }
 
 /** One line for people: what was attached, and why anything was not. */

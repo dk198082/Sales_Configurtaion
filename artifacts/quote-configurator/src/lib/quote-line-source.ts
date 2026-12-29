@@ -9,6 +9,7 @@ import { METAL_BASE_PARTS } from "./quote-metal-impact";
 import { plasticToolingHref } from "./quote-plastic-tooling";
 import { mfiToolingFilters, mfiToolingHref } from "./quote-mfi-tooling";
 import { modelToolingHref, toolingOnlySc2Href } from "./quote-model-tooling";
+import { HARDNESS_SYSTEM, hardnessToolingHref, isHardnessSubclass } from "./quote-hardness";
 
 export const MACHINE_PAGE_SIZE = 50;
 
@@ -62,6 +63,8 @@ export async function resolveQuoteLineSource(item: QuoteItem) {
     let offset = 0;
     while (true) {
       const selection = source.group === "plastics-impact" ? { toolingGroup: "plastics-impact" as const, plasticToolingOption: source.page }
+        : source.group === "hardness-force-range" ? { toolingGroup: "hardness-force-range" as const }
+        : source.group === "hardness-tooling" ? { toolingGroup: "hardness-tooling" as const, hardnessToolingOption: source.page }
         : source.group === "l-series" || source.group === "sl-series" || source.group === "st-series" || source.group === "tooling-only-sc2"
           ? { toolingGroup: source.group, toolingSc2: source.sc2 }
         : source.group === "misc" ? { toolingGroup: "misc" as const }
@@ -75,6 +78,8 @@ export async function resolveQuoteLineSource(item: QuoteItem) {
         ? { toolingGroup: source.group, toolingPage: source.page, columnFilters: JSON.stringify(vectorSc3Filters(source.sc3, source.stage)) }
         : { toolingGroup: source.group, toolingPage: source.page };
       const destination = source.group === "plastics-impact" ? plasticToolingHref(source.page)
+        : source.group === "hardness-force-range" ? "/quote/force-range-items"
+        : source.group === "hardness-tooling" ? hardnessToolingHref(source.page)
         : source.group === "l-series" || source.group === "sl-series" || source.group === "st-series" ? modelToolingHref(source.sc2)
         : source.group === "tooling-only-sc2" ? toolingOnlySc2Href(source.sc2)
         : source.group === "misc" ? "/quote/tooling-accessories?group=misc"
@@ -116,12 +121,18 @@ export async function resolveQuoteLineSource(item: QuoteItem) {
   const computerSystemStage = source.kind === "software" && source.step === "computer-system"
     ? COMPUTER_SYSTEM_ITEMS.some((id) => id === item.itemNumber) ? "systems" as const : "accessories" as const
     : undefined;
+  const hardnessSubclass = source.kind === "machine" && source.classification1 === HARDNESS_SYSTEM && isHardnessSubclass(source.classification3)
+    ? source.classification3 : undefined;
   while (true) {
-    const result = await listParts({
-      columnFilters: JSON.stringify(filters),
-      ...(computerSystemStage ? { computerSystemStage } : {}),
-      page, pageSize: 200,
-    });
+    const result = await listParts(
+      hardnessSubclass
+        ? { toolingGroup: "hardness-machine", hardnessSubclass, page, pageSize: 200 }
+        : {
+            columnFilters: JSON.stringify(filters),
+            ...(computerSystemStage ? { computerSystemStage } : {}),
+            page, pageSize: 200,
+          },
+    );
     const index = result.items.findIndex((part) => part.itemNumber === item.itemNumber);
     if (index >= 0) {
       const sourcePage = Math.floor((offset + index) / MACHINE_PAGE_SIZE) + 1;

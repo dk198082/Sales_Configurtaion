@@ -170,7 +170,7 @@ export default function SalesGroupsPage() {
         )}
 
         <div className="mt-4 flex-1 min-h-0 flex flex-col rounded-md border border-border bg-card overflow-hidden">
-          <div className="flex-1 min-h-0 overflow-x-auto overflow-y-scroll">
+          <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto overscroll-contain">
             {rowsQuery.isError ? (
               <div className="p-12 text-center">
                 <AlertTriangle className="h-6 w-6 mx-auto text-destructive mb-2" />
@@ -185,7 +185,7 @@ export default function SalesGroupsPage() {
               </div>
             ) : (
               <table
-                style={{ width: `${totalTableWidth}px` }}
+                style={{ width: hasCustomWidths ? `${totalTableWidth}px` : "100%", minWidth: "100%" }}
                 className={cn(
                   "border-separate border-spacing-0 table-fixed text-left text-sm transition-opacity",
                   rowsQuery.isPlaceholderData && "opacity-60",

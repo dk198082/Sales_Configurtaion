@@ -240,11 +240,28 @@ export async function saveProposal(input: SaveProposalInput): Promise<ProposalDe
 }
 
 export async function updateProposal(id: number, input: UpdateProposalInput): Promise<ProposalDetail> {
-  const res = await fetch(`${apiBase()}/${id}`, {
+  const send = () => fetch(`${apiBase()}/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
+  // A dropped connection or a server error (e.g. while the server restarts) is tried once more after a moment:
+  // saving the same values twice is harmless.
+  let res: Response;
+  try {
+    res = await send();
+    if (res.status >= 500) {
+      await new Promise((r) => setTimeout(r, 1500));
+      res = await send();
+    }
+  } catch {
+    await new Promise((r) => setTimeout(r, 1500));
+    try {
+      res = await send();
+    } catch {
+      throw new Error("Could not update proposal: the server could not be reached. Check your connection and try again.");
+    }
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     if (Array.isArray(body?.missingShippingFields)) {
@@ -253,7 +270,7 @@ export async function updateProposal(id: number, input: UpdateProposalInput): Pr
         body.missingShippingFields,
       );
     }
-    throw new Error(typeof body?.error === "string" ? body.error : "Could not update proposal.");
+    throw new Error(typeof body?.error === "string" ? body.error : `Could not update proposal (server answered ${res.status}).`);
   }
   return res.json();
 }

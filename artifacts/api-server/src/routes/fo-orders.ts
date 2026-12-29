@@ -11,7 +11,7 @@ import {
 } from "../lib/fo-order";
 import {
   attachmentRestriction, attachmentType, catalogLookup, chargeCodes, loadFoOrders, personnelNumberFor, proposalAttachments,
-  proposalOpportunity, repairLevel,
+  proposalOpportunity, repairLevel, salesType,
   proposalLocked, saveFoOrder, salesOrderNotes, withProposalLock, type FoOrderRecord,
  orderContact, type OrderContact,
 } from "../lib/fo-lookups";
@@ -105,7 +105,7 @@ async function preparePlan(p: FoProposal, records: FoOrderRecord[] = []): Promis
   const base = {
     contact,
     opportunity: opp.row, opportunityColumns: opp.columns, opportunityNote: opp.reason, personnelNumber: personnel, catalog, notes,
-    chargeCodes: codes, repairLevel: repairLevel(),
+    chargeCodes: codes, repairLevel: repairLevel(), salesType: salesType(),
     attachments, attachmentType: attachmentType(), attachmentRestriction: attachmentRestriction(),
   };
   const draft = buildFoPlan(p, { ...base, releasedItems: null });
@@ -115,49 +115,79 @@ async function preparePlan(p: FoProposal, records: FoOrderRecord[] = []): Promis
   let released: Set<string> | null = null;
   let foCustomer: FoLookups["foCustomer"];
   let foContact: FoLookups["foContact"];
-  try {
-    const account = str(d.accountNumber);
-    const contactNumber = !contact.problem && contact.mapped ? str(contact.number) : "";
-    [released, foCustomer, foContact] = await Promise.all([
-      releasedItems(draft.dataAreaId, allItemCandidates(p, codes)),
-      // The customer by its key (company + account): F&O answers from its index.
-      account
-        ? foQuery<{ CustomerGroupId?: string; PartyNumber?: string }>(FO_ENTITIES.customers,
-          `dataAreaId eq ${odataString(draft.dataAreaId)} and CustomerAccount eq ${odataString(account)}`,
-          ["CustomerAccount", "CustomerGroupId", "PartyNumber", "dataAreaId"], 1)
-          .then((rows) => (rows[0] ? { customerGroupId: str(rows[0].CustomerGroupId) || null, partyNumber: str(rows[0].PartyNumber) || null } : null))
-        : Promise.resolve(undefined),
-      // The contact person by its key (company + ContactPersonId).
-      contactNumber
-        ? foQuery<{ AssociatedPartyNumber?: string; ContactPersonName?: string; IsInactive?: string }>(FO_ENTITIES.contactPersons,
-          `dataAreaId eq ${odataString(draft.dataAreaId)} and ContactPersonId eq ${odataString(contactNumber)}`,
-          ["ContactPersonId", "AssociatedPartyNumber", "ContactPersonName", "IsInactive", "dataAreaId"], 1)
-          .then((rows) => (rows[0] ? {
-            associatedPartyNumber: str(rows[0].AssociatedPartyNumber) || null,
-            name: str(rows[0].ContactPersonName) || null,
-            inactive: str(rows[0].IsInactive) === "Yes",
-          } : null))
-        : Promise.resolve(undefined),
-    ]);
-  } catch (err) {
-    extra.push({ id: "fo-connection", ok: false, severity: "error", label: "F&O can be reached", detail: foMessage(err) });
-  }
+  const account = str(d.accountNumber);
+  const contactNumber = !contact.problem && contact.mapped ? str(contact.number) : "";
+  const env = foConfig().environment;
+  // A key value that cannot exist: F&O answers from its index at once, and still refuses unknown fields.
+  const noMatch = `dataAreaId eq ${odataString(draft.dataAreaId ?? "")} and SalesOrderNumber eq '#field-check#'`;
+  const fieldProblems: string[] = [];
+  const fieldsSlow: string[] = [];
+  const checkedFields = new Map<string, Set<string>>();
+  const checkFields = (fields: ReturnType<typeof writtenFields>) => {
+    const keys = (["header", "notes", "charges", "lines"] as const).filter((k) => fields[k].length);
+    return Promise.all(keys.map(async (key) => {
+      const done = checkedFields.get(key) ?? new Set<string>();
+      const todo = fields[key].filter((f) => !done.has(f));
+      if (!todo.length) return;
+      todo.forEach((f) => done.add(f));
+      checkedFields.set(key, done);
+      try {
+        const problem = await checkEntityFields(FO_ENTITIES[key], fields[key], noMatch);
+        if (problem) fieldProblems.push(problem);
+      } catch (err) {
+        // A timeout or connection problem is not a missing field: F&O checks the fields again when the order is created.
+        fieldsSlow.push(`${FO_ENTITIES[key]}: ${foMessage(err)}`);
+      }
+    }));
+  };
+
+  // Everything F&O is asked runs at the same time: released items, customer, contact person, an existing order
+  // for this proposal, and the fields the app writes (taken from the plan without F&O data; any field the final
+  // plan adds is checked afterwards).
+  const lookups = Promise.all([
+    releasedItems(draft.dataAreaId, allItemCandidates(p, codes)),
+    // The customer by its key (company + account): F&O answers from its index.
+    account
+      ? foQuery<{ CustomerGroupId?: string; PartyNumber?: string }>(FO_ENTITIES.customers,
+        `dataAreaId eq ${odataString(draft.dataAreaId)} and CustomerAccount eq ${odataString(account)}`,
+        ["CustomerAccount", "CustomerGroupId", "PartyNumber", "dataAreaId"], 1)
+        .then((rows) => (rows[0] ? { customerGroupId: str(rows[0].CustomerGroupId) || null, partyNumber: str(rows[0].PartyNumber) || null } : null))
+      : Promise.resolve(undefined),
+    // The contact person by its key (company + ContactPersonId).
+    contactNumber
+      ? foQuery<{ AssociatedPartyNumber?: string; ContactPersonName?: string; IsInactive?: string }>(FO_ENTITIES.contactPersons,
+        `dataAreaId eq ${odataString(draft.dataAreaId)} and ContactPersonId eq ${odataString(contactNumber)}`,
+        ["ContactPersonId", "AssociatedPartyNumber", "ContactPersonName", "IsInactive", "dataAreaId"], 1)
+        .then((rows) => (rows[0] ? {
+          associatedPartyNumber: str(rows[0].AssociatedPartyNumber) || null,
+          name: str(rows[0].ContactPersonName) || null,
+          inactive: str(rows[0].IsInactive) === "Yes",
+        } : null))
+      : Promise.resolve(undefined),
+  ]).then(([r, c, ct]) => { released = r; foCustomer = c; foContact = ct; })
+    .catch((err) => { extra.push({ id: "fo-connection", ok: false, severity: "error", label: "F&O can be reached", detail: foMessage(err) }); });
+
   // An order for this proposal already in this F&O (e.g. made by hand, or by an earlier run whose record was
   // lost): asked by customer + CRM quote number, so F&O reads only that customer's orders. Skipped once this app
   // has started the order here (then Continue adopts it).
-  const account = str(d.accountNumber);
-  if (released && account && draft.dataAreaId && !current?.salesOrderNumber && !current?.done.headerTried) {
-    try {
-      const found = await foQuery<{ SalesOrderNumber: string }>(FO_ENTITIES.header,
-        `dataAreaId eq ${odataString(draft.dataAreaId)} and OrderingCustomerAccountNumber eq ${odataString(account)} and CRMQuoteNum eq ${odataString(p.proposalNumber)}`,
-        ["SalesOrderNumber", "dataAreaId"], 1);
+  const duplicate = account && draft.dataAreaId && !current?.salesOrderNumber && !current?.done.headerTried
+    ? foQuery<{ SalesOrderNumber: string }>(FO_ENTITIES.header,
+      `dataAreaId eq ${odataString(draft.dataAreaId)} and OrderingCustomerAccountNumber eq ${odataString(account)} and CRMQuoteNum eq ${odataString(p.proposalNumber)}`,
+      ["SalesOrderNumber", "dataAreaId"], 1)
+      .then((found) => ({ found: found[0] ?? null, error: null as string | null }))
+      .catch((err) => ({ found: null, error: foMessage(err) }))
+    : Promise.resolve(null);
+
+  const [, dup] = await Promise.all([lookups, duplicate, checkFields(writtenFields(draft))]);
+  if (released && dup) {
+    if (dup.error) {
+      extra.push({ id: "no-duplicate", ok: false, severity: "warning", label: `No sales order for ${p.proposalNumber} in F&O ${env} yet`, detail: `Could not be checked: ${dup.error}` });
+    } else {
       extra.push({
-        id: "no-duplicate", ok: !found[0], severity: "error",
-        label: `No sales order for ${p.proposalNumber} in F&O ${foConfig().environment} yet`,
-        ...(found[0] ? { detail: `F&O ${foConfig().environment} already has sales order ${found[0].SalesOrderNumber} for ${p.proposalNumber} (customer ${account}). A second one is not created.` } : {}),
+        id: "no-duplicate", ok: !dup.found, severity: "error",
+        label: `No sales order for ${p.proposalNumber} in F&O ${env} yet`,
+        ...(dup.found ? { detail: `F&O ${env} already has sales order ${dup.found.SalesOrderNumber} for ${p.proposalNumber} (customer ${account}). A second one is not created.` } : {}),
       });
-    } catch (err) {
-      extra.push({ id: "no-duplicate", ok: false, severity: "warning", label: `No sales order for ${p.proposalNumber} in F&O ${foConfig().environment} yet`, detail: `Could not be checked: ${foMessage(err)}` });
     }
   }
   // Already ordered or linked to an F&O sales order (in this or another environment): never allow creating a new order.
@@ -176,28 +206,15 @@ async function preparePlan(p: FoProposal, records: FoOrderRecord[] = []): Promis
   }
   const plan = buildFoPlan(p, { ...base, releasedItems: released, foCustomer, foContact });
   if (released) {
-    const fields = writtenFields(plan);
-    // A key value that cannot exist: F&O answers from its index at once, and still refuses unknown fields.
-    const noMatch = `dataAreaId eq ${odataString(draft.dataAreaId ?? "")} and SalesOrderNumber eq '#field-check#'`;
-    const keys = (["header", "notes", "charges", "lines"] as const).filter((k) => fields[k].length);
-    const results = await Promise.all(keys.map(async (key) => {
-      try {
-        return { key, problem: await checkEntityFields(FO_ENTITIES[key], fields[key], noMatch), slow: null as string | null };
-      } catch (err) {
-        // A timeout or connection problem is not a missing field: F&O checks the fields again when the order is created.
-        return { key, problem: null, slow: `${FO_ENTITIES[key]}: ${foMessage(err)}` };
-      }
-    }));
-    const problems = results.map((r) => r.problem).filter((x): x is string => Boolean(x));
-    const slow = results.map((r) => r.slow).filter((x): x is string => Boolean(x));
+    await checkFields(writtenFields(plan)); // only fields the draft did not have
     extra.push({
-      id: "fo-fields", ok: problems.length === 0, severity: "error",
-      label: `F&O ${foConfig().environment} has every field the app writes`, ...(problems.length ? { detail: problems.join(" | ") } : {}),
+      id: "fo-fields", ok: fieldProblems.length === 0, severity: "error",
+      label: `F&O ${env} has every field the app writes`, ...(fieldProblems.length ? { detail: fieldProblems.join(" | ") } : {}),
     });
-    if (slow.length) {
+    if (fieldsSlow.length) {
       extra.push({
         id: "fo-fields-unchecked", ok: false, severity: "warning", label: "Every entity's fields could be checked",
-        detail: `Not checked, F&O will check them when the order is created: ${slow.join(" | ")}`,
+        detail: `Not checked, F&O will check them when the order is created: ${fieldsSlow.join(" | ")}`,
       });
     }
   }
